@@ -1,73 +1,164 @@
 // Developer-only visual and navigation checks; fictional fixtures, no live API.
-const fs = require('fs'), path = require('path'), http = require('http'), assert = require('assert');
-const { chromium } = require('C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
-const root = path.resolve(__dirname, '..');
+const fs = require("fs"),
+  path = require("path"),
+  http = require("http"),
+  assert = require("assert");
+const { chromium, launchOptions, asciiCopy } = require("./helpers.cjs");
+const root = path.resolve(__dirname, "..");
 const server = http.createServer((req, res) => {
-  const name = decodeURIComponent(req.url.split('?')[0]).replace(/^\/repo\//, '');
-  const file = path.resolve(root, name || 'index.html');
+  const name = decodeURIComponent(req.url.split("?")[0]).replace(
+    /^\/repo\//,
+    "",
+  );
+  const file = path.resolve(root, name || "index.html");
   if (!file.startsWith(root + path.sep)) return res.writeHead(403).end();
-  const mime = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css' };
+  const mime = {
+    ".html": "text/html",
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+  };
   fs.readFile(file, (error, bytes) => {
     if (error) return res.writeHead(404).end();
-    res.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream' }); res.end(bytes);
+    res.writeHead(200, {
+      "Content-Type": mime[path.extname(file)] || "application/octet-stream",
+    });
+    res.end(bytes);
   });
 });
 (async () => {
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless:true, channel:'chrome' });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const browser = await chromium.launch(launchOptions);
   const checks = [];
   try {
-    const page = await browser.newPage({ viewport:{width:1440, height:1050} });
-    const base = process.env.PADLET_DESIGN_URL || `http://127.0.0.1:${server.address().port}/repo/index.html`;
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 1050 },
+    });
+    const base =
+      process.env.PADLET_DESIGN_URL ||
+      `http://127.0.0.1:${server.address().port}/repo/index.html`;
     const origin = new URL(base).origin;
-    const errors = [], external = [];
-    page.on('pageerror', error => errors.push(error.message));
-    page.on('request', request => { if (new URL(request.url()).origin !== origin) external.push(request.url()); });
+    const errors = [],
+      external = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("request", (request) => {
+      if (new URL(request.url()).origin !== origin)
+        external.push(request.url());
+    });
+    const noOverflow = () =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    const output = path.join(root, "test-results");
+    fs.mkdirSync(output, { recursive: true });
     await page.goto(base);
-    await page.waitForFunction(() => !document.getElementById('dataFile').disabled);
-    fs.mkdirSync(path.join(root,'test-results'), {recursive:true});
-    await page.screenshot({path:path.join(root,'test-results/archive-home.png')});
-    await page.keyboard.press('Tab');
-    assert.equal(await page.locator('.skip-link').evaluate(el => el === document.activeElement), true);
-    await page.keyboard.press('Enter');
-    assert.equal(new URL(page.url()).hash, '#collect');
-    checks.push('keyboard skip link');
-    await page.locator('#installApp').click();
-    assert(await page.locator('#installDialog').isVisible());
-    await page.locator('#installDialog .install-close').click();
-    await page.locator('#qrApp').click();
-    assert(await page.locator('#qrDialog').isVisible());
-    await page.locator('#qrDialog .install-close').click();
-    checks.push('existing install guidance and QR dialogs preserved');
-    await page.locator('.route-links a[href="#import"]').click();
-    assert.equal(new URL(page.url()).hash, '#import');
-    await page.locator('#dataFile').setInputFiles(path.join(__dirname,'fixtures/가상100.csv'));
-    await page.locator('#attachments').setInputFiles(path.join(__dirname,'fixtures/가상첨부.zip'));
-    await page.locator('#importButton').click();
-    await page.waitForFunction(() => document.querySelectorAll('.post').length === 100);
-    await page.locator('.nav-item[href="#materials"]').click();
-    await page.locator('#search').fill('가상 게시물 1');
-    await page.locator('.post button').nth(1).click();
-    assert.equal(await page.locator('.post.active').count(), 1);
-    checks.push('file route, fictional import, filter and active record');
-    await page.locator('#materials').screenshot({path:path.join(root,'test-results/archive-materials.png')});
-    await page.locator('.nav-item[href="#save"]').click();
-    await page.waitForFunction(() => document.querySelector('.nav-item[aria-current="step"]').hash === '#save');
-    assert.match(await page.locator('#saveResult').textContent(), /실제 저장 확인 0개/);
-    checks.push('save navigation and accurate unsaved state');
-    for (const width of [390, 768, 1024]) {
-      await page.setViewportSize({width, height:844});
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await page.locator('.nav-item[href="#collect"]').click();
-      assert.equal(new URL(page.url()).hash, '#collect');
-      checks.push(`navigation and no horizontal overflow at ${width}px`);
+    await page.waitForFunction(
+      () => !document.getElementById("dataFile").disabled,
+    );
+    await page.screenshot({ path: path.join(output, "design-start.png") });
+
+    await page.keyboard.press("Tab");
+    assert.equal(
+      await page
+        .locator(".skip-link")
+        .evaluate((el) => el === document.activeElement),
+      true,
+    );
+    await page.keyboard.press("Enter");
+    assert.equal(new URL(page.url()).hash, "#import");
+    checks.push("keyboard skip link reaches the import card");
+
+    await page.locator("#installApp").click();
+    assert(await page.locator("#installDialog").isVisible());
+    await page.locator("#installDialog .install-close").click();
+    await page.locator("#qrApp").click();
+    assert(await page.locator("#qrDialog").isVisible());
+    await page.locator("#qrDialog .install-close").click();
+    checks.push("install guidance and QR dialogs preserved");
+
+    // 시작 화면에는 숨겨진 링크/API 카드가 보이지 않고, 드롭 영역은 키보드로 닿을 수 있다.
+    assert(await page.locator("#collect").isHidden());
+    assert(await page.locator("#resultScreen").isHidden());
+    assert.equal(await page.locator("#dropZone").getAttribute("tabindex"), "0");
+    for (const width of [360, 390, 768, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert(await noOverflow(), `start screen overflow at ${width}px`);
     }
-    await page.setViewportSize({width:390,height:844});
-    await page.evaluate(() => scrollTo(0,0));
-    await page.screenshot({path:path.join(root,'test-results/archive-mobile.png')});
-    assert.deepEqual(errors, []); assert.deepEqual(external, []);
-    checks.push('zero page errors and zero external requests');
-    fs.writeFileSync(path.join(root,`test-results/${process.env.PADLET_DESIGN_URL ? 'design-pages-results' : 'design-results'}.json`), JSON.stringify({date:'2026-10-15', url:base, status:'PASS', browser:await browser.version(), input:'fictional CSV and ZIP', checks},null,2));
-    for (const check of checks) console.log('PASS '+check);
-  } finally { await browser.close(); server.close(); }
-})().catch(error => { console.error(error); server.close(); process.exitCode=1; });
+    await page.setViewportSize({ width: 1440, height: 1050 });
+    checks.push("start screen shows the file route only; no overflow 360-1024px");
+
+    await page
+      .locator("#attachments")
+      .setInputFiles(asciiCopy(path.join(__dirname, "fixtures/가상첨부.zip")));
+    await page
+      .locator("#dataFile")
+      .setInputFiles(asciiCopy(path.join(__dirname, "fixtures/가상100.csv")));
+    await page.waitForFunction(
+      () => document.querySelectorAll(".post").length === 100,
+    );
+    assert(await page.locator("#startScreen").isHidden());
+    assert.match(
+      await page.locator("#resultHeadline").textContent(),
+      /총 100개의 게시물/,
+    );
+    await page.locator("#search").fill("가상 게시물 1");
+    await page.waitForFunction(() =>
+      /100개 중 11개/.test(document.getElementById("resultCount").textContent),
+    );
+    await page.locator(".post button").nth(1).click();
+    assert.equal(await page.locator(".post.active").count(), 1);
+    assert.match(await page.locator("#detail h3").textContent(), /가상 게시물 10/);
+    checks.push("fictional import switches to result screen; filter and active record");
+    await page
+      .locator("#materials")
+      .screenshot({ path: path.join(output, "design-materials.png") });
+
+    // 저장 전에는 저장했다는 안내가 없어야 한다.
+    assert.equal(await page.locator("#saveResult").textContent(), "");
+    assert.match(
+      await page.locator("#savePrivacyNote").textContent(),
+      /공유하기 전에 내용을 확인/,
+    );
+    checks.push("no save claim before saving; sharing notice shown");
+
+    for (const width of [360, 390, 768, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert(await noOverflow(), `result screen overflow at ${width}px`);
+    }
+    checks.push("result screen no horizontal overflow 360-1024px");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.screenshot({ path: path.join(output, "design-mobile.png") });
+
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+    checks.push("zero page errors and zero external requests");
+    fs.writeFileSync(
+      path.join(
+        output,
+        process.env.PADLET_DESIGN_URL
+          ? "design-pages-results.json"
+          : "design-results.json",
+      ),
+      JSON.stringify(
+        {
+          date: new Date().toISOString().slice(0, 10),
+          url: base,
+          status: "PASS",
+          browser: await browser.version(),
+          input: "fictional CSV and ZIP",
+          checks,
+        },
+        null,
+        2,
+      ),
+    );
+    for (const check of checks) console.log("PASS " + check);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  server.close();
+  process.exitCode = 1;
+});

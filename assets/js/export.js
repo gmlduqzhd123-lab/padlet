@@ -30,13 +30,31 @@ export function summary(p, assets, records = []) {
     unselected: p.posts.length - posts.length,
   };
 }
+// 작성자 이름 → ‘작성자N’ 대응. 전체 게시물의 첫 등장 순서로 번호를 매겨 선택이 바뀌어도 번호가 유지된다.
+// 이 대응표는 화면 메모리에서만 쓰고 어떤 출력 파일에도 넣지 않는다.
+export function authorAliases(p) {
+  const aliases = new Map();
+  for (const x of p.posts)
+    if (x.authorOriginal && !aliases.has(x.authorOriginal))
+      aliases.set(x.authorOriginal, "작성자" + (aliases.size + 1));
+  return aliases;
+}
 export function documents(p, assets, options = {}) {
   const basis =
     p.coverage.basis === "api-response"
       ? "가져온 API 응답 기준"
       : "내보내기 파일 기준";
+  // 작성자 가리기를 켜면 모든 출력 파일의 작성자 칸을 ‘작성자N’으로 바꾼다.
+  // 제목·본문·첨부 안에 적힌 이름은 바꾸지 않는다(읽어주세요.txt에 명시).
+  const aliases = options.anonymize ? authorAliases(p) : null;
   const files = new Map(),
-    posts = p.posts.filter((x) => x.selected),
+    posts = p.posts
+      .filter((x) => x.selected)
+      .map((x) =>
+        aliases && x.authorOriginal
+          ? { ...x, authorOriginal: aliases.get(x.authorOriginal) }
+          : x,
+      ),
     refs = p.attachments.filter((a) =>
       posts.some((x) => a.postIds.includes(x.id)),
     ),
@@ -52,7 +70,12 @@ export function documents(p, assets, options = {}) {
   add(
     "01_원문/원문데이터.json",
     JSON.stringify(
-      { ...p, posts: posts.map((x) => ({ ...x })), attachments: refs },
+      {
+        ...p,
+        authorsAnonymized: !!aliases,
+        posts: posts.map((x) => ({ ...x })),
+        attachments: refs,
+      },
       null,
       2,
     ),
@@ -81,6 +104,24 @@ export function documents(p, assets, options = {}) {
         `02_줄글정리/섹션별_글모음/${s.id}_${safeName(s.name)}.md`,
         group.map(body).join("\n---\n"),
       );
+  }
+  // 작성자별 글모음: 파일명에는 실명을 넣지 않고 W-번호만 쓴다. 작성자 표시를 끄면 만들지 않는다.
+  if (options.author !== false) {
+    const writers = [...new Set(posts.map((x) => x.authorOriginal || ""))];
+    if (writers.some(Boolean)) {
+      const index = ["# 작성자별 글모음 목록", ""];
+      writers.forEach((name, i) => {
+        const id = "W-" + String(i + 1).padStart(3, "0");
+        const group = posts.filter((x) => (x.authorOriginal || "") === name);
+        const label = name || "원본에 작성자 정보 없음";
+        index.push(`- ${id}.md · ${label} · 게시물 ${group.length}개`);
+        add(
+          `02_줄글정리/작성자별_글모음/${id}.md`,
+          `# ${label}\n\n` + group.map(body).join("\n---\n"),
+        );
+      });
+      add("02_줄글정리/작성자별_글모음/작성자_목록.md", index.join("\n") + "\n");
+    }
   }
   add(
     "02_줄글정리/글_읽기.html",
@@ -196,7 +237,10 @@ export function documents(p, assets, options = {}) {
   add(
     "00_안내와목록/읽어주세요.txt",
     basis +
-      "이며 전체 보드 수집은 미확인입니다. 원문/정리본/첨부/미확보 목록을 구분합니다. ZIP packed는 ZIP 포함 확인이며 디스크 저장 확인이 아닙니다. HTML·SVG·스크립트·실행파일 첨부는 보관만 하며 앱에서 실행하지 않았습니다.",
+      "이며 전체 보드 수집은 미확인입니다. 원문/정리본/첨부/미확보 목록을 구분합니다. ZIP packed는 ZIP 포함 확인이며 디스크 저장 확인이 아닙니다. HTML·SVG·스크립트·실행파일 첨부는 보관만 하며 앱에서 실행하지 않았습니다." +
+      (aliases
+        ? "\n작성자 가리기: 모든 문서와 목록의 작성자 칸을 ‘작성자N’으로 바꿔 저장했습니다. 제목·본문·첨부 파일 안에 적힌 이름은 바꾸지 않았으니 공유 전에 직접 확인하세요. 이름 대응표는 저장하지 않았습니다."
+        : ""),
   );
   return files;
 }
@@ -278,8 +322,8 @@ export async function writeFile(root, path, bytes) {
     };
   }
 }
-export async function writeFolder(parent, name, files, p, assets) {
-  let root;
+// 선택한 폴더 안에 아직 없는 이름의 새 작업 폴더만 만든다. 기존 폴더는 건드리지 않는다.
+export async function createWorkFolder(parent, name) {
   for (let i = 0; i < 10; i++) {
     const candidate = name + (i ? "_" + i : "");
     try {
@@ -288,11 +332,17 @@ export async function writeFolder(parent, name, files, p, assets) {
     } catch (e) {
       if (e.name !== "NotFoundError") throw e;
     }
-    root = await parent.getDirectoryHandle(candidate, { create: true });
-    name = candidate;
-    break;
+    return {
+      root: await parent.getDirectoryHandle(candidate, { create: true }),
+      name: candidate,
+    };
   }
-  if (!root) throw Error("새 작업 폴더를 만들 수 없습니다.");
+  throw Error("새 작업 폴더를 만들 수 없습니다.");
+}
+export async function writeFolder(parent, name, files, p, assets) {
+  const created = await createWorkFolder(parent, name);
+  const root = created.root;
+  name = created.name;
   const records = [];
   for (const [path, b] of files) records.push(await writeFile(root, path, b));
   const failed = records.filter((r) => r.status === "failed");

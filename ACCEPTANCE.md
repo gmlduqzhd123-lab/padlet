@@ -1,5 +1,13 @@
 # 완료 검수표
 
+2026-12-15 남은 항목 검수(로컬 임시 출처·헤드리스 Chromium·가상 자료): `tests/run.cjs` 39 PASS(AC-02·03·08·09·11·12·13·18 범위의 로컬 회귀, 폴더는 mock), `tests/extras.cjs` 5 PASS(작성자 가리기 후 출력물 전체에 원래 작성자 이름 없음, 작성자별 글모음 파일명에 실명 없음, 묶음 폴더 저장은 가짜 폴더에서 새 하위 폴더에만 기록), `tests/design.cjs` 7 PASS. `tests/api.cjs`는 AC-04 계열 5개 PASS 뒤 BLOCKED: 원격 첨부 확인 화면 부재로 AC-06(첨부 일부 실패)·원격 확보 관련 가상 시험 NOT_RUN. 실제 폴더 승인·공개 Pages·실기기·AC-19는 NOT_RUN.
+
+2026-12-15 T-03 검수(로컬 임시 출처·헤드리스 Chromium·가상 자료, `node tests/t03.cjs`): AC-16 발췌 문장이 원문 문장 그대로이고 순서·글자 위치 일치, 삭제 표시 문장 제외, 짧은 글 미축약 PASS. AC-17 재창작 묶음에 검토 완료 텍스트만 포함되고 원본 첨부·작성자·원문 링크·이름 목록·미검토 글·가린 연락처 없음 PASS. 원문 속 지시문이 지시문 템플릿에 들어가지 않음 PASS. ZIP 미리 보기와 실제 ZIP 항목 일치 PASS. 외부 요청 0건 PASS. 실제 저장 파일명 UNVERIFIED(헤드리스가 한글 다운로드 이름 미보고), 실제 자료·실기기·공개 Pages·AC-19 NOT_RUN.
+
+2026-12-15 2차 사용성 개선 검수(로컬 임시 출처·헤드리스 Chromium·가상 CSV, `node tests/ux2.cjs`): EUC-KR CSV 자동 판별과 안내 PASS, UTF-8 CSV 기존 동작 PASS, 정렬·섹션 묶음이 저장 문서 순서를 바꾸지 않음 PASS, 작성자·섹션 검색과 결과 수 PASS, 인쇄 문서가 체크한 글만 담고 인쇄 매체에서 단독 표시 PASS, 390px 상세 전체 화면 열기·닫기·포커스 복귀 PASS, 외부 요청 0건 PASS. 실제 프린터/PDF 저장·실기기·공개 Pages·AC-19는 NOT_RUN.
+
+2026-12-15 1차 사용성 결함 수정 검수(로컬 임시 출처·헤드리스 Chromium·가상 CSV/ZIP, `node tests/fixes.cjs`): 나중에 추가한 첨부의 유일 파일명 자동 연결과 AC-13 동일 이름 ambiguous 유지 PASS, 연결 해제·재연결 PASS, 리셋 확인·취소 시 자료 유지 PASS, 필터 범위 선택/해제 PASS, 키보드 보기 전환·포커스 유지 PASS, 360/390/768/1024px 가로 넘침 없음 PASS, 외부 요청 0건 PASS. 기존 회귀(run/api/design)·공개 Pages·실기기·AC-19는 NOT_RUN.
+
 최신 T-02 수정본 후속 배포 검수(2026-10-09): Pages 배포 성공 및 `node tests/pages.cjs` 공개 출처 가상 시험 5개 PASS. HTTP 200/Worker/새 연결 안내/CSV·XLSX·첨부 ZIP/ZIP 출력·독립 해제 확인. AC-19 실제 인증 API 및 실제 폴더 승인 검수는 여전히 NOT_RUN. docs/T02_FIX_REPORT.md 참조.
 
 최신 로컬 수정 검수: [docs/T02_FIX_REPORT.md](docs/T02_FIX_REPORT.md). 첨부정보/원본 미확인 상태, 키 재사용·연결 해제, 원격 실패 사유, 로컬 첨부 추가 및 기존 가져오기/저장 회귀를 이번에 다시 실행했다. 과거 Pages PASS는 최신 수정 배포/실계정 API 검증을 뜻하지 않는다.

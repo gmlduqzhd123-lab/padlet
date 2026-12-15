@@ -3,9 +3,7 @@ const fs = require("fs"),
   path = require("path"),
   http = require("http"),
   assert = require("assert");
-const {
-  chromium,
-} = require("C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright");
+const { chromium, launchOptions, asciiCopy } = require("./helpers.cjs");
 const XLSX = require("../assets/vendor/xlsx-0.20.3.min.js"),
   fflate = require("../assets/vendor/fflate-0.8.2.js");
 const root = path.resolve(__dirname, "..");
@@ -95,8 +93,33 @@ const server = http.createServer((req, res) => {
 });
 (async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  const browser = await chromium.launch({ headless: true, channel: "chrome" });
+  const browser = await chromium.launch(launchOptions);
   const page = await browser.newPage({ acceptDownloads: true });
+  page.setDefaultTimeout(Number(process.env.PADLET_TEST_TIMEOUT || 60000));
+  // 실제 자료 리셋은 확인 창을 거친다. 시험에서는 수락한다.
+  page.on("dialog", (dialog) => dialog.accept());
+  // 현재 화면: 첨부를 먼저 고르고 게시물 파일을 고르면 자동으로 정리된다.
+  const importFiles = async (dataPath, zipPath, expected) => {
+    if (await page.locator("#resultScreen").isVisible())
+      await page.locator("#resetWorkspaceBtn").click();
+    await page.locator("#attachments").setInputFiles(asciiCopy(zipPath));
+    await page.locator("#dataFile").setInputFiles(asciiCopy(dataPath));
+    await page.waitForFunction(
+      (needle) =>
+        !document.getElementById("resultScreen").hidden &&
+        document.getElementById("stats").textContent.includes(needle) &&
+        !document.body.classList.contains("is-busy"),
+      expected,
+    );
+  };
+  const shown = (pattern) =>
+    page.waitForFunction(
+      (source) =>
+        new RegExp(source).test(
+          document.getElementById("resultCount").textContent,
+        ),
+      pattern,
+    );
   const errors = [],
     requests = [];
   page.on("pageerror", (e) => {
@@ -114,6 +137,8 @@ const server = http.createServer((req, res) => {
   await page.waitForFunction(
     () => !document.getElementById("dataFile").disabled,
   );
+  // 링크/API 화면은 현재 숨겨져 있다. 남아 있는 진단 코드를 시험하기 위해 이 시험에서만 표시한다.
+  await page.locator("#collect").evaluate((n) => n.removeAttribute("hidden"));
   await page.locator("#advancedDiagnostics").evaluate((n) => (n.open = true));
   pass("relative assets at /repo/");
   const initialRequests = requests.length;
@@ -128,16 +153,10 @@ const server = http.createServer((req, res) => {
   pass("link diagnosis");
   for (const filename of ["가상100.csv", "가상100.xlsx"]) {
     const start = Date.now();
-    await page.locator("#dataFile").setInputFiles(path.join(fixture, filename));
-    await page.waitForFunction(
-      () => !document.getElementById("importButton").disabled,
-    );
-    await page
-      .locator("#attachments")
-      .setInputFiles(path.join(fixture, "가상첨부.zip"));
-    await page.locator("#importButton").click();
-    await page.waitForFunction(() =>
-      document.getElementById("stats").textContent.includes("가져옴 100"),
+    await importFiles(
+      path.join(fixture, filename),
+      path.join(fixture, "가상첨부.zip"),
+      "가져옴 100",
     );
     assert.match(await page.locator("#stats").textContent(), /미확보 2/);
     assert.equal(await page.locator(".post").count(), 100);
@@ -163,8 +182,10 @@ const server = http.createServer((req, res) => {
     );
   }
   await page.locator("#search").fill("게시물 99");
+  await shown("100개 중 1개 표시");
   assert.equal(await page.locator(".post").count(), 1);
   await page.locator("#search").fill("");
+  await shown("모두 표시");
   await page.locator("#sectionFilter").selectOption("S-001");
   assert.equal(await page.locator(".post").count(), 10);
   await page.locator("#sectionFilter").selectOption("");
@@ -173,13 +194,14 @@ const server = http.createServer((req, res) => {
   await page.locator("#typeFilter").selectOption("");
   pass("search section type filters");
   await page.locator(".post button").nth(1).click();
-  assert.match(await page.locator("#detail").textContent(), /ambiguous/);
+  assert.match(await page.locator("#detail").textContent(), /파일 확인 필요/);
   await page.locator("#detail select").selectOption("F-0003");
   assert.match(await page.locator("#stats").textContent(), /미확보 1/);
   pass("manual ambiguous match");
-  await page.locator("#apiConnection").evaluate((n) => (n.open = true));
-  await page.locator("#apiKey").fill("FICTIONAL_KEY_LEAK_PROBE");
-  await page.locator("#confirmSave").check();
+  // 숨겨진 키 입력란에 가상 값을 넣어 두고 출력물·저장소로 새지 않는지 본다.
+  await page
+    .locator("#apiKey")
+    .evaluate((n) => (n.value = "FICTIONAL_KEY_LEAK_PROBE"));
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#saveZip").click();
   const download = await downloadPromise;
@@ -203,11 +225,14 @@ const server = http.createServer((req, res) => {
   );
   assert.match(
     await page.locator("#saveResult").textContent(),
-    /ディスク|디스크 저장 여부/,
+    /다운로드 시작만 확인했으며 디스크 저장 여부/,
   );
-  assert.match(
-    await page.locator("#saveResult").textContent(),
-    /실제 폴더 저장 확인 0/,
+  // 작성자별 글모음은 파일명에 실명을 넣지 않는다.
+  assert(zipped["02_줄글정리/작성자별_글모음/작성자_목록.md"]);
+  assert(
+    !Object.keys(zipped).some(
+      (name) => name.includes("작성자별") && name.includes("가상 작성자"),
+    ),
   );
   pass("download ZIP independently decompressed and verified");
   assert(
@@ -415,12 +440,13 @@ const server = http.createServer((req, res) => {
       throw new DOMException("cancel", "AbortError");
     };
     document.getElementById("saveFolder").disabled = false;
+    document.querySelector(".folder-save-details").open = true;
   });
   await page.locator("#saveFolder").click();
   await page.waitForFunction(() =>
     document
       .getElementById("saveResult")
-      .textContent.includes("폴더 선택 취소"),
+      .textContent.includes("폴더 선택이 취소"),
   );
   assert.match(await page.locator("#stats").textContent(), /가져옴 100/);
   pass("folder cancellation mock retains project");
@@ -464,27 +490,16 @@ const server = http.createServer((req, res) => {
     );
   fs.writeFileSync(path.join(output, "large.zip"), fflate.zipSync(largeAssets));
   const begin = Date.now();
-  await page.locator("#dataFile").setInputFiles(path.join(output, "large.csv"));
-  await page.waitForFunction(() =>
-    document
-      .getElementById("importStatus")
-      .textContent.includes("파일 읽기 완료"),
-  );
-  await page
-    .locator("#attachments")
-    .setInputFiles(path.join(output, "large.zip"));
-  await page.locator("#importButton").click();
-  await page.waitForFunction(() =>
-    document
-      .getElementById("stats")
-      .textContent.includes("서로 다른 확보 파일 30"),
+  await importFiles(
+    path.join(output, "large.csv"),
+    path.join(output, "large.zip"),
+    "서로 다른 확보 파일 30",
   );
   pass(
     "100 posts ~1MiB text + 30 assets ~50MiB import " +
       (Date.now() - begin) +
       "ms",
   );
-  await page.locator("#confirmSave").check();
   const largeDownloadPromise = page.waitForEvent("download");
   await page.locator("#saveZip").click();
   const largeDownload = await largeDownloadPromise;
@@ -525,7 +540,7 @@ const server = http.createServer((req, res) => {
     path.join(output, "results.json"),
     JSON.stringify(
       {
-        date: "2026-10-09",
+        date: new Date().toISOString().slice(0, 10),
         browser: await browser.version(),
         results,
         errors,

@@ -1,5 +1,10 @@
 import { startWorker, localTask, cancelLocal } from "./worker-client.js";
-import { fields, suggest, normalize } from "./local-import.js";
+import {
+  fields,
+  suggest,
+  normalize,
+  relinkUnresolved,
+} from "./local-import.js";
 import { parseBoardUrl, readBoard, readAttachment } from "./padlet-api.js";
 import {
   summary,
@@ -7,70 +12,21 @@ import {
   finalize,
   makeZip,
   writeFolder,
+  authorAliases,
 } from "./export.js";
 import { safeUrl, safeName, utf8 } from "./security.js";
 import { createApiClient } from "./api-client.js";
 import { collectBoard, collectAttachmentInfo } from "./api-collection.js";
 import { downloadAttachments, attachmentUrl } from "./attachment-download.js";
 import { createApiSession } from "./api-session.js";
+import {
+  initRewritePrep,
+  resetRewritePrep,
+  refreshRewritePrep,
+} from "./rewrite-ui.js";
 
 const apiSession = createApiSession();
 const $ = (id) => document.getElementById(id);
-const stepLinks = [...document.querySelectorAll(".nav-item")];
-let pinnedStep = null;
-let pinnedTimer = null;
-
-function setActiveStep(stepId) {
-  for (const link of stepLinks) {
-    const selected = link.hash === `#${stepId}`;
-    link.classList.toggle("active", selected);
-    if (selected) link.setAttribute("aria-current", "step");
-    else link.removeAttribute("aria-current");
-  }
-}
-
-function updateStepNavigation() {
-  if (pinnedStep) {
-    setActiveStep(pinnedStep);
-    return;
-  }
-  const sections = ["collect", "materials", "organize", "save"];
-  let current = "collect";
-  for (const id of sections) {
-    const el = id === "collect" ? $("import") || $(id) : $(id);
-    if (el && el.getBoundingClientRect().top <= innerHeight * 0.4) current = id;
-  }
-  if (scrollY + innerHeight >= document.documentElement.scrollHeight - 8)
-    current = "save";
-  setActiveStep(current);
-}
-
-for (const link of stepLinks) {
-  link.addEventListener("click", () => {
-    const target = link.hash.replace("#", "");
-    if (!target) return;
-    pinnedStep = target;
-    setActiveStep(target);
-    clearTimeout(pinnedTimer);
-    pinnedTimer = setTimeout(() => {
-      pinnedStep = null;
-    }, 900);
-  });
-}
-
-let navigationFrame = null;
-window.addEventListener(
-  "scroll",
-  () => {
-    if (navigationFrame !== null) return;
-    navigationFrame = requestAnimationFrame(() => {
-      navigationFrame = null;
-      updateStepNavigation();
-    });
-  },
-  { passive: true },
-);
-
 let table = null,
   project = null,
   assets = [],
@@ -81,7 +37,10 @@ let table = null,
   detailViewMode = "organized",
   autoImportTimer = null,
   isSampleMode = false,
-  detailBlobUrls = [];
+  detailBlobUrls = [],
+  visiblePostIds = [],
+  detailOpen = false,
+  searchTimer = null;
 let remoteUrls = new Map(),
   approvedHosts = new Map();
 
@@ -118,7 +77,7 @@ function formatPostOrganized(p) {
   const lines = [];
   lines.push(`제목: ${p.titleOriginal || "[제목 없음]"}`);
   if ($("showAuthor")?.checked) {
-    lines.push(`작성자: ${p.authorOriginal || "원본에 정보 없음"}`);
+    lines.push(`작성자: ${shownAuthor(p) || "원본에 정보 없음"}`);
   }
   if ($("showDate")?.checked) {
     lines.push(`작성일: ${p.createdAtOriginal || "원본에 정보 없음"}`);
@@ -151,7 +110,10 @@ function installProject(next, nextAssets = [], sampleFlag = false) {
   active = project.posts[0]?.id;
   approvedHosts = new Map();
   quickFilter = "all";
-  if ($("confirmSave")) $("confirmSave").checked = true;
+  closeDetail(false);
+  resetRewritePrep();
+  $("sortOrder").value = "";
+  $("anonymizeAuthors").checked = false;
   $("sectionFilter").replaceChildren(node("option", "📂 모든 섹션(모둠)"));
   $("sectionFilter").firstChild.value = "";
   for (const s of project.sections) {
@@ -162,12 +124,28 @@ function installProject(next, nextAssets = [], sampleFlag = false) {
   $("search").value = "";
   $("typeFilter").value = "";
   text("saveResult", "");
+  text("attachAddStatus", "");
   showResultView();
   render();
 }
 
+function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
 function resetProject() {
   if (busy) return;
+  // 실제 자료는 선택·수동 연결 작업이 사라지므로 한 번 확인한다. 예시 체험은 바로 초기화한다.
+  if (
+    project &&
+    !isSampleMode &&
+    !window.confirm(
+      "지금 화면의 자료와 선택·첨부 연결 작업이 모두 지워집니다.\n저장하지 않은 내용은 되돌릴 수 없습니다. 처음으로 돌아갈까요?",
+    )
+  )
+    return;
   clearTimeout(autoImportTimer);
   clearDetailBlobs();
   table = null;
@@ -209,6 +187,18 @@ function resetProject() {
   text("original", "");
   text("organized", "");
   text("saveResult", "");
+  text("attachAddStatus", "");
+  text("importNote", "");
+  text("resultCount", "");
+  closeDetail(false);
+  resetRewritePrep();
+  $("zipPreview").open = false;
+  $("showAuthor").checked = true;
+  $("showDate").checked = true;
+  $("anonymizeAuthors").checked = false;
+  $("printDoc").replaceChildren();
+  $("sortOrder").value = "";
+  $("encoding").value = "auto";
   $("sectionFilter").replaceChildren(node("option", "📂 모든 섹션(모둠)"));
   $("sectionFilter").firstChild.value = "";
   $("search").value = "";
@@ -220,9 +210,10 @@ if ($("resetProjectBtn")) $("resetProjectBtn").onclick = resetProject;
 if ($("resetWorkspaceBtn")) $("resetWorkspaceBtn").onclick = resetProject;
 if ($("brandHomeLink")) {
   $("brandHomeLink").addEventListener("click", (e) => {
+    // 로고는 자료를 지우지 않는다. 결과 화면에서는 맨 위로만 이동한다.
     if (project) {
       e.preventDefault();
-      resetProject();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   });
 }
@@ -269,6 +260,9 @@ function setRemoteBusy(value) {
     "search",
     "sectionFilter",
     "typeFilter",
+    "sortOrder",
+    "printDocBtn",
+    "rewriteBuild",
   ])
     if ($(id)) $(id).disabled = value;
   $("importButton").disabled = value || !table;
@@ -276,7 +270,7 @@ function setRemoteBusy(value) {
   if (value) $("saveFolder").disabled = true;
   $("dataFile").disabled = value;
   for (const control of document.querySelectorAll(
-    "#posts input, #posts button, #detail input, #detail select, #mapping select, #sheet, #encoding, #showAuthor, #showDate, #confirmSave",
+    "#posts input, #posts button, #detail input, #detail select, #detail button, #mapping select, #sheet, #encoding, #showAuthor, #showDate, #anonymizeAuthors",
   )) {
     if (value) {
       if (control.dataset.wasDisabled === undefined)
@@ -288,6 +282,7 @@ function setRemoteBusy(value) {
     }
   }
   $("sheet").disabled = value || !table || table.sheets.length < 2;
+  refreshRewritePrep();
 }
 
 async function importApi() {
@@ -524,21 +519,21 @@ $("clearKey").onclick = () => {
   );
 };
 
-$("addLocalAssets").onclick = async () => {
+async function addLocalAssets() {
   if (busy) return;
   if (!project) {
-    text("saveResult", "먼저 게시물을 가져오세요.");
+    text("attachAddStatus", "먼저 게시물을 가져오세요.");
     return;
   }
-  if (!$("supplementalFiles").files.length) {
-    text("saveResult", "추가할 첨부파일을 먼저 선택하세요.");
+  const picked = [...$("supplementalFiles").files];
+  if (!picked.length) {
+    // 파일이 아직 없으면 버튼 한 번으로 파일 선택 창을 연다.
+    $("supplementalFiles").click();
     return;
   }
   setRemoteBusy(true);
   try {
-    const added = await localTask("readAssets", [
-      ...$("supplementalFiles").files,
-    ]);
+    const added = await localTask("readAssets", picked);
     if (
       assets.reduce((n, f) => n + f.bytes.length, 0) +
         added.reduce((n, f) => n + f.bytes.length, 0) >
@@ -549,17 +544,33 @@ $("addLocalAssets").onclick = async () => {
       file.id = "F-local-" + crypto.randomUUID();
       assets.push(file);
     }
-    $("confirmSave").checked = true;
+    // 내보내기 파일 기준 자료만 파일명으로 다시 대조한다. API 응답의 원본 미확인 후보는 수동 연결로 남긴다.
+    const result =
+      project.sourceMode === "local"
+        ? relinkUnresolved(project, assets)
+        : { linked: 0, ambiguous: 0 };
     render();
+    const left = summary(project, assets).unresolved;
     text(
-      "saveResult",
-      `✅ 첨부파일 ${added.length}개가 추가되었습니다. 오른쪽 상세 화면에서 파일을 연결해 주세요.`,
+      "attachAddStatus",
+      `첨부파일 ${added.length}개 추가 · 자동 연결 ${result.linked}개` +
+        (result.ambiguous
+          ? ` · 같은 이름이 여러 개라 직접 골라야 하는 첨부 ${result.ambiguous}개`
+          : "") +
+        (left
+          ? ` · 아직 미연결 ${left}개 (‘미연결 첨부’ 카드를 눌러 글에서 직접 연결하세요)`
+          : " · 미연결 첨부 없음"),
     );
   } catch (error) {
-    text("saveResult", error.message || String(error));
+    text("attachAddStatus", error.message || String(error));
   } finally {
+    $("supplementalFiles").value = "";
     setRemoteBusy(false);
   }
+}
+$("addLocalAssets").onclick = addLocalAssets;
+$("supplementalFiles").onchange = () => {
+  if ($("supplementalFiles").files.length) addLocalAssets();
 };
 
 $("cancel").onclick = () => controller?.abort();
@@ -668,7 +679,7 @@ $("attachments").onchange = () => {
   } else if (count) {
     text(
       "importStatus",
-      `📎 첨부파일 ${count}개가 선택되었습니다. 이제 왼쪽 'STEP 1 · 필수'에서 게시물 파일을 선택하세요!`,
+      `📎 첨부파일 ${count}개가 선택되었습니다. 이제 ‘패들렛 게시물 파일 올리기’에서 게시물 파일을 선택하세요.`,
     );
   }
 };
@@ -696,6 +707,12 @@ async function executeLocalImport() {
     remoteUrls = new Map();
     installProject(next, nextAssets, false);
     text("importStatus", "");
+    text(
+      "importNote",
+      table.encodingAuto && table.encoding !== "utf-8"
+        ? `CSV 글자 인코딩을 ${encodingLabel(table.encoding)}(으)로 자동 판별해 읽었습니다. 글자가 깨져 보이면 처음 화면의 설정에서 인코딩을 직접 선택하세요.`
+        : "",
+    );
   } catch (e) {
     announce(e);
   } finally {
@@ -936,8 +953,73 @@ for (const card of document.querySelectorAll(".metric-card")) {
   });
 }
 
+const narrowLayout = () => matchMedia("(max-width: 1024px)").matches;
+
+function closeDetail(restoreFocus) {
+  const wasOpen = detailOpen;
+  detailOpen = false;
+  $("detail").classList.remove("open");
+  document.body.classList.remove("detail-open");
+  if (restoreFocus && wasOpen)
+    [...$("posts").children]
+      .find((item) => item.dataset.postId === active)
+      ?.querySelector("button")
+      ?.focus();
+}
+
+function encodingLabel(name) {
+  return (
+    {
+      "euc-kr": "한국어 EUC-KR/CP949",
+      "utf-16le": "UTF-16",
+      "utf-16be": "UTF-16",
+    }[name] || name.toUpperCase()
+  );
+}
+
+// 목록 표시 순서만 바꾼다. 저장되는 문서와 원문 순서는 그대로다.
+function orderedPosts(mode) {
+  const list = [...project.posts];
+  const text = (a, b) => {
+    if (!a !== !b) return a ? -1 : 1; // 값이 없는 글은 뒤로
+    return String(a || "").localeCompare(String(b || ""), "ko");
+  };
+  if (mode === "section") {
+    const order = new Map(project.sections.map((s, i) => [s.id, i]));
+    list.sort((a, b) => order.get(a.sectionId) - order.get(b.sectionId));
+  } else if (mode === "author")
+    list.sort((a, b) => text(a.authorOriginal, b.authorOriginal));
+  else if (mode === "title")
+    list.sort((a, b) => text(a.titleOriginal, b.titleOriginal));
+  else if (mode === "date") {
+    // 원문 날짜 문자열을 해석할 수 있을 때만 비교하고, 해석 못 하는 글은 원본 순서대로 뒤에 둔다.
+    const time = (p) => {
+      const t = Date.parse(p.createdAtOriginal || "");
+      return Number.isNaN(t) ? Infinity : t;
+    };
+    list.sort((a, b) => {
+      const x = time(a),
+        y = time(b);
+      return x === y ? 0 : x < y ? -1 : 1;
+    });
+  }
+  return list;
+}
+
 function options() {
-  return { author: $("showAuthor").checked, date: $("showDate").checked };
+  return {
+    author: $("showAuthor").checked,
+    date: $("showDate").checked,
+    anonymize: $("anonymizeAuthors").checked,
+  };
+}
+
+// 저장·복사·인쇄 문서에 나갈 작성자 표기. 가리기를 켜면 ‘작성자N’으로 바꾼다.
+// 화면의 목록·배지는 검토를 위해 원래 이름을 그대로 보여 준다.
+function shownAuthor(p) {
+  if (!p.authorOriginal || !$("anonymizeAuthors").checked)
+    return p.authorOriginal;
+  return authorAliases(project).get(p.authorOriginal);
 }
 
 function render() {
@@ -995,6 +1077,13 @@ function render() {
     card.classList.toggle("active", isActive);
   }
 
+  text(
+    "savePrivacyNote",
+    $("anonymizeAuthors").checked
+      ? "작성자 칸은 ‘작성자N’으로 바뀌어 저장됩니다. 제목·본문·첨부 파일 안에 적힌 이름은 그대로이니 공유 전에 직접 확인하세요."
+      : "저장·복사·인쇄 문서에는 원문과 작성자 이름이 그대로 들어갑니다. 다른 사람과 공유하기 전에 내용을 확인하세요.",
+  );
+
   const unlinkedList = assets
     .filter((f) => !project.attachments.some((a) => a.assetId === f.id))
     .map((f) => f.path);
@@ -1007,12 +1096,17 @@ function render() {
   );
 
   $("posts").replaceChildren();
+  visiblePostIds = [];
   const q = $("search").value.toLowerCase(),
     section = $("sectionFilter").value,
     type = $("typeFilter").value;
 
-  for (const p of project.posts) {
+  const sortMode = $("sortOrder").value;
+  let lastGroup = null;
+  for (const p of orderedPosts(sortMode)) {
     const refs = project.attachments.filter((a) => a.postIds.includes(p.id));
+    const sectionName =
+      project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
     const hasUnresolved = refs.some(
       (a) => !a.assetId && a.status !== "linked_only",
     );
@@ -1021,7 +1115,9 @@ function render() {
     if (
       (section && p.sectionId !== section) ||
       (q &&
-        !(String(p.titleOriginal) + " " + p.bodyPlain)
+        ![p.titleOriginal, p.bodyPlain, p.authorOriginal, sectionName]
+          .map((x) => String(x || ""))
+          .join("\n")
           .toLowerCase()
           .includes(q)) ||
       (type === "body" && !p.bodyOriginal) ||
@@ -1034,8 +1130,16 @@ function render() {
     )
       continue;
 
+    visiblePostIds.push(p.id);
+    if (sortMode === "section" && lastGroup !== p.sectionId) {
+      lastGroup = p.sectionId;
+      const heading = node("h4", sectionName);
+      heading.className = "post-group";
+      $("posts").append(heading);
+    }
     const card = node("div");
     card.className = "post" + (p.id === active ? " active" : "");
+    card.dataset.postId = p.id;
     card.dataset.status = hasUnresolved
       ? "unresolved"
       : refs.length
@@ -1049,6 +1153,11 @@ function render() {
     c.onchange = () => {
       p.selected = c.checked;
       render();
+      // 목록을 다시 그려도 키보드 포커스를 같은 글의 체크박스에 돌려준다.
+      [...$("posts").children]
+        .find((item) => item.dataset.postId === p.id)
+        ?.querySelector("input")
+        ?.focus();
     };
     const authorTag = p.authorOriginal ? ` · ✍️ ${p.authorOriginal}` : "";
     label.append(c, document.createTextNode(` 저장에 포함${authorTag}`));
@@ -1059,11 +1168,12 @@ function render() {
       active = p.id;
       for (const item of $("posts").children) item.classList.remove("active");
       card.classList.add("active");
+      detailOpen = true;
       renderDetail();
+      // 좁은 화면에서는 상세가 전체 화면으로 열리므로 닫기 버튼으로 포커스를 옮긴다.
+      if (narrowLayout()) $("detail").querySelector(".detail-back")?.focus();
     };
 
-    const sectionName =
-      project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
     const attachStatus = hasUnresolved
       ? `⚠️ 첨부 확인 필요 (${refs.length}개)`
       : refs.length
@@ -1078,13 +1188,28 @@ function render() {
     );
     $("posts").append(card);
   }
-  if (!$("posts").children.length)
+  text(
+    "resultCount",
+    visiblePostIds.length === project.posts.length
+      ? `게시물 ${project.posts.length}개 모두 표시`
+      : `게시물 ${project.posts.length}개 중 ${visiblePostIds.length}개 표시`,
+  );
+  if (!visiblePostIds.length)
     $("posts").append(
       node(
         "p",
         "조건에 맞는 게시물이 없습니다. 검색이나 필터를 변경하세요.",
       ),
     );
+  const filtered = visiblePostIds.length !== project.posts.length;
+  text(
+    "selectAll",
+    filtered ? `보이는 ${visiblePostIds.length}개 선택` : "전체 선택",
+  );
+  text(
+    "selectNone",
+    filtered ? `보이는 ${visiblePostIds.length}개 해제` : "전체 해제",
+  );
   renderDetail();
   const selected = project.posts.filter((x) => x.selected);
   text(
@@ -1096,7 +1221,41 @@ function render() {
     "organized",
     new TextDecoder().decode(docs.get("02_줄글정리/전체_글모음.txt")),
   );
+  if ($("zipPreview").open) renderZipPreview(docs);
+  refreshRewritePrep();
 }
+
+// 저장 전에 ZIP·폴더에 들어갈 파일을 보여 준다. 실제 저장과 같은 함수로 목록을 만든다.
+function renderZipPreview(docs) {
+  if (!project) return;
+  const files = docs || documents(project, assets, options());
+  finalize(project, assets, files, [], "zip");
+  const folders = new Map();
+  let bytes = 0;
+  for (const [path, b] of files) {
+    const top = path.split("/")[0];
+    folders.set(top, (folders.get(top) || 0) + 1);
+    bytes += b.length;
+  }
+  text(
+    "zipPreviewSummary",
+    `체크한 게시물 기준 · 파일 ${files.size}개 · 약 ${formatBytes(bytes)} (압축 전). 저장 전 예상 목록이며 실제 저장 결과는 저장 후 안내와 manifest에서 확인하세요.`,
+  );
+  $("zipPreviewFolders").replaceChildren(
+    ...[...folders]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([name, count]) => node("li", `${name} · 파일 ${count}개`)),
+  );
+  const paths = [...files.keys()].sort();
+  text(
+    "zipPreviewList",
+    paths.slice(0, 300).join("\n") +
+      (paths.length > 300 ? `\n… 외 ${paths.length - 300}개` : ""),
+  );
+}
+$("zipPreview").addEventListener("toggle", () => {
+  if ($("zipPreview").open) renderZipPreview();
+});
 
 function getSafeImageMime(pathStr) {
   const lower = String(pathStr || "").toLowerCase();
@@ -1111,7 +1270,15 @@ function renderDetail() {
   clearDetailBlobs();
   const p = project?.posts.find((x) => x.id === active);
   $("detail").replaceChildren();
+  $("detail").classList.toggle("open", detailOpen && !!p);
+  document.body.classList.toggle("detail-open", detailOpen && !!p);
   if (!p) return;
+
+  const back = node("button", "← 목록으로");
+  back.type = "button";
+  back.className = "secondary sm-btn detail-back";
+  back.onclick = () => closeDetail(true);
+  $("detail").append(back);
 
   const sectionName =
     project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
@@ -1131,29 +1298,30 @@ function renderDetail() {
 
   const viewSwitch = node("div");
   viewSwitch.className = "detail-view-switch";
-  const tabOrg = node("span", "✨ 깔끔한 정리본");
+  const tabOrg = node("button", "✨ 깔끔한 정리본");
+  tabOrg.type = "button";
   tabOrg.className =
     "view-pill" + (detailViewMode === "organized" ? " active" : "");
-  tabOrg.setAttribute("role", "button");
-  tabOrg.tabIndex = 0;
-  const tabOrig = node("span", "📄 원문 그대로");
+  tabOrg.dataset.view = "organized";
+  tabOrg.setAttribute("aria-pressed", String(detailViewMode === "organized"));
+  const tabOrig = node("button", "📄 원문 그대로");
+  tabOrig.type = "button";
   tabOrig.className =
     "view-pill" + (detailViewMode === "original" ? " active" : "");
-  tabOrig.setAttribute("role", "button");
-  tabOrig.tabIndex = 0;
-  const copyBtn = node("span", "📋 이 글 복사");
+  tabOrig.dataset.view = "original";
+  tabOrig.setAttribute("aria-pressed", String(detailViewMode === "original"));
+  const copyBtn = node("button", "📋 이 글 복사");
+  copyBtn.type = "button";
   copyBtn.className = "view-pill copy-pill";
-  copyBtn.setAttribute("role", "button");
-  copyBtn.tabIndex = 0;
 
-  tabOrg.onclick = () => {
-    detailViewMode = "organized";
+  const switchView = (mode) => {
+    detailViewMode = mode;
     renderDetail();
+    // 다시 그린 뒤에도 방금 누른 보기 버튼에 포커스를 유지한다.
+    $("detail").querySelector(`.view-pill[data-view="${mode}"]`)?.focus();
   };
-  tabOrig.onclick = () => {
-    detailViewMode = "original";
-    renderDetail();
-  };
+  tabOrg.onclick = () => switchView("organized");
+  tabOrig.onclick = () => switchView("original");
   copyBtn.onclick = () => {
     copyTextWithFeedback(bodyText, copyBtn, "📋 이 글 복사");
   };
@@ -1218,7 +1386,22 @@ function renderDetail() {
         img.className = "attach-thumb";
         img.src = blobUrl;
         img.alt = `${matchedAsset.name || a.reference} 미리보기`;
-        d.append(img);
+        // 썸네일을 누르면 같은 로컬 이미지를 크게 본다. 원격 이미지는 불러오지 않는다.
+        const zoom = node("button");
+        zoom.type = "button";
+        zoom.className = "attach-thumb-btn";
+        zoom.setAttribute(
+          "aria-label",
+          `${matchedAsset.name || a.reference} 크게 보기`,
+        );
+        zoom.onclick = () => {
+          $("imageDialogImg").src = blobUrl;
+          $("imageDialogImg").alt = img.alt;
+          text("imageDialogName", matchedAsset.name || a.reference);
+          $("imageDialog").showModal();
+        };
+        zoom.append(img);
+        d.append(zoom);
       }
     }
 
@@ -1229,14 +1412,34 @@ function renderDetail() {
         : `⚠️ 파일 확인 필요: ${a.reference} (아래에서 연결할 파일을 선택하세요)`;
     d.append(node("p", statusLabel));
 
+    if (a.assetId) {
+      const unlink = node("button", "연결 해제 · 다른 파일로 바꾸기");
+      unlink.type = "button";
+      unlink.className = "secondary sm-btn unlink-btn";
+      unlink.setAttribute("aria-label", `${a.reference} 연결 해제`);
+      unlink.onclick = () => {
+        // 파일 자체는 지우지 않는다. 미연결 파일 목록에 남아 다시 고를 수 있다.
+        a.assetId = null;
+        a.match = { status: "user_unlinked", evidence: "사용자 연결 해제" };
+        a.bytesReceived = 0;
+        a.status = "manual_required";
+        render();
+        $("detail")
+          .querySelector(`select[data-attachment-id="${a.id}"]`)
+          ?.focus();
+      };
+      d.append(unlink);
+    }
+
     if (!a.assetId && assets.length > 0 && a.status !== "linked_only") {
       const select = node("select");
       select.setAttribute("aria-label", a.id + " 파일 수동 연결");
+      select.dataset.attachmentId = a.id;
       const none = node("option", "연결할 첨부파일 직접 선택...");
       none.value = "";
       select.append(none);
       for (const f of assets) {
-        const o = node("option", `${f.path} (${f.bytes.length} B)`);
+        const o = node("option", `${f.path} (${formatBytes(f.bytes.length)})`);
         o.value = f.id;
         select.append(o);
       }
@@ -1260,20 +1463,95 @@ function renderDetail() {
 }
 
 for (const id of [
-  "search",
   "sectionFilter",
   "typeFilter",
+  "sortOrder",
   "showAuthor",
   "showDate",
+  "anonymizeAuthors",
 ])
   $(id).oninput = render;
+// 검색은 글자마다 전체 목록·문서를 다시 만들지 않도록 잠깐 모았다가 한 번만 그린다.
+$("search").oninput = () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(render, 150);
+};
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && detailOpen && narrowLayout()) closeDetail(true);
+});
+
+// 인쇄 · PDF 저장: 체크한 글의 정리본을 인쇄 전용 문서로 만든 뒤 브라우저 인쇄 창을 연다.
+// 원격 요청이나 파일 저장은 하지 않으며, PDF 저장 여부는 브라우저 인쇄 창에서 사용자가 정한다.
+function buildPrintDoc() {
+  const doc = $("printDoc");
+  doc.replaceChildren();
+  if (!project) return 0;
+  const posts = project.posts.filter((p) => p.selected);
+  const opts = options();
+  const basis =
+    project.coverage.basis === "api-response"
+      ? "가져온 API 응답 기준"
+      : "내보내기 파일 기준";
+  doc.append(
+    node("h1", $("exportName").value.trim() || "패들렛 글 모음"),
+    node("p", `${basis} · 게시물 ${posts.length}개`),
+  );
+  doc.lastChild.className = "print-basis";
+  for (const p of posts) {
+    const article = node("article");
+    const sectionName =
+      project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
+    const meta = [`섹션: ${sectionName}`];
+    if (opts.author)
+      meta.push(`작성자: ${shownAuthor(p) || "원본에 정보 없음"}`);
+    if (opts.date)
+      meta.push(`작성일: ${p.createdAtOriginal || "원본에 정보 없음"}`);
+    const metaP = node("p", meta.join(" · "));
+    metaP.className = "print-meta";
+    const body = node("div", p.bodyOrganized || "[본문 없음]");
+    body.className = "print-body";
+    article.append(node("h2", p.titleOriginal || "[제목 없음]"), metaP, body);
+    const names = project.attachments
+      .filter((a) => a.postIds.includes(p.id))
+      .map((a) => a.originalName || a.reference);
+    if (names.length) {
+      const attach = node("p", "첨부: " + names.join(", "));
+      attach.className = "print-meta";
+      article.append(attach);
+    }
+    doc.append(article);
+  }
+  return posts.length;
+}
+$("printDocBtn").onclick = () => {
+  if (busy) return;
+  try {
+    checkSave();
+    buildPrintDoc();
+    text(
+      "saveResult",
+      "🖨️ 인쇄 창을 열었습니다. PDF로 남기려면 인쇄 창의 대상(프린터)에서 ‘PDF로 저장’을 고르세요. 실제 인쇄·저장 여부는 앱이 확인하지 못합니다.",
+    );
+    window.print();
+  } catch (e) {
+    text("saveResult", e.message);
+  }
+};
+// 브라우저 메뉴(Ctrl+P)로 인쇄해도 같은 문서가 나오게 한다.
+window.addEventListener("beforeprint", buildPrintDoc);
+window.addEventListener("afterprint", () => $("printDoc").replaceChildren());
 
 for (const [id, selected] of [
   ["selectAll", true],
   ["selectNone", false],
 ])
   $(id).onclick = () => {
-    project?.posts.forEach((p) => (p.selected = selected));
+    // 검색·필터 중에는 화면에 보이는 글만 바꾼다. 숨겨진 글의 선택은 유지한다.
+    const visible = new Set(visiblePostIds);
+    project?.posts.forEach((p) => {
+      if (visible.has(p.id)) p.selected = selected;
+    });
     render();
   };
 
@@ -1288,9 +1566,6 @@ function getExportBaseName() {
 function checkSave() {
   if (!project || !project.posts.some((p) => p.selected))
     throw Error("먼저 저장할 게시물을 하나 이상 체크해 주세요.");
-  if ($("confirmSave") && !$("confirmSave").checked) {
-    $("confirmSave").checked = true;
-  }
 }
 
 $("saveZip").onclick = () => {
@@ -1316,7 +1591,7 @@ $("saveZip").onclick = () => {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     text(
       "saveResult",
-      `✅ '${a.download}' 다운로드가 시작되었습니다! (포함된 파일 ${files.size}개 · 브라우저 다운로드 폴더를 확인하세요)`,
+      `✅ '${a.download}' 다운로드가 시작되었습니다. (포함된 파일 ${files.size}개) 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.`,
     );
   } catch (e) {
     text("saveResult", e.message);
@@ -1361,4 +1636,14 @@ window.addEventListener("beforeunload", (e) => {
     e.preventDefault();
     e.returnValue = "";
   }
+});
+
+$("imageDialog").addEventListener("close", () => {
+  $("imageDialogImg").removeAttribute("src");
+});
+
+initRewritePrep({
+  getProject: () => project,
+  isBusy: () => busy,
+  exportName: () => $("exportName").value.trim(),
 });
