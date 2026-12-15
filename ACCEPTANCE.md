@@ -1,5 +1,7 @@
 # 완료 검수표
 
+2026-12-15 2차 사용성 개선 검수(로컬 임시 출처·헤드리스 Chromium·가상 CSV, `node tests/ux2.cjs`): EUC-KR CSV 자동 판별과 안내 PASS, UTF-8 CSV 기존 동작 PASS, 정렬·섹션 묶음이 저장 문서 순서를 바꾸지 않음 PASS, 작성자·섹션 검색과 결과 수 PASS, 인쇄 문서가 체크한 글만 담고 인쇄 매체에서 단독 표시 PASS, 390px 상세 전체 화면 열기·닫기·포커스 복귀 PASS, 외부 요청 0건 PASS. 실제 프린터/PDF 저장·실기기·공개 Pages·AC-19는 NOT_RUN.
+
 2026-12-15 1차 사용성 결함 수정 검수(로컬 임시 출처·헤드리스 Chromium·가상 CSV/ZIP, `node tests/fixes.cjs`): 나중에 추가한 첨부의 유일 파일명 자동 연결과 AC-13 동일 이름 ambiguous 유지 PASS, 연결 해제·재연결 PASS, 리셋 확인·취소 시 자료 유지 PASS, 필터 범위 선택/해제 PASS, 키보드 보기 전환·포커스 유지 PASS, 360/390/768/1024px 가로 넘침 없음 PASS, 외부 요청 0건 PASS. 기존 회귀(run/api/design)·공개 Pages·실기기·AC-19는 NOT_RUN.
 
 최신 T-02 수정본 후속 배포 검수(2026-10-09): Pages 배포 성공 및 `node tests/pages.cjs` 공개 출처 가상 시험 5개 PASS. HTTP 200/Worker/새 연결 안내/CSV·XLSX·첨부 ZIP/ZIP 출력·독립 해제 확인. AC-19 실제 인증 API 및 실제 폴더 승인 검수는 여전히 NOT_RUN. docs/T02_FIX_REPORT.md 참조.

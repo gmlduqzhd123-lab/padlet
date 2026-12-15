@@ -165,14 +165,15 @@
           <!-- 글자 깨짐·엑셀 시트·열 매핑은 문제가 있을 때만 여는 작은 접이식 메뉴로 숨김 -->
           <details id="importOptions" class="compact-details">
             <summary>
-              <span>⚙️ 한글이 깨지거나 엑셀 시트·열을 직접 지정해야 할 때만 여세요</span>
+              <span>⚙️ 엑셀 시트·열이나 글자 인코딩을 직접 지정해야 할 때만 여세요</span>
               <span class="summary-chevron" aria-hidden="true">펼치기 ▾</span>
             </summary>
             <div class="options-row">
               <label for="encoding">CSV 인코딩
                 <select id="encoding">
-                  <option value="utf-8">UTF-8 (기본)</option>
-                  <option value="euc-kr">한국어 EUC-KR / CP949 (한글 깨질 때)</option>
+                  <option value="auto">자동 감지 (기본)</option>
+                  <option value="utf-8">UTF-8</option>
+                  <option value="euc-kr">한국어 EUC-KR / CP949</option>
                 </select>
               </label>
               <label for="sheet">XLSX 시트 선택
@@ -234,10 +235,13 @@
               <div class="result-main-buttons">
                 <button id="saveZip" class="primary-btn lg-btn" type="button">📦 ZIP 파일로 바로 다운로드</button>
                 <button id="quickCopyAll" class="secondary lg-btn" type="button">📋 전체 글 한 번에 복사</button>
+                <button id="printDocBtn" class="secondary lg-btn" type="button">🖨️ 인쇄 · PDF로 저장</button>
                 <button id="resetWorkspaceBtn" class="reset-btn lg-btn" type="button">🔄 다른 파일 올리기 (리셋)</button>
               </div>
             </div>
           </div>
+
+          <p id="importNote" class="import-note" aria-live="polite"></p>
 
           <!-- 저장 완료 안내 메시지 -->
           <pre id="saveResult" class="status-callout save-result-box" aria-live="polite"></pre>
@@ -303,7 +307,7 @@
           <div class="filter-toolbar">
             <label class="filter-search">
               <span class="sr-only">검색</span>
-              <input id="search" type="search" placeholder="🔍 제목이나 본문 내용 검색..." />
+              <input id="search" type="search" placeholder="🔍 제목·본문·작성자·섹션 검색..." />
             </label>
             <label class="filter-select">
               <span class="sr-only">섹션</span>
@@ -324,13 +328,25 @@
                 <option value="unresolved">⚠️ 파일 확인 필요</option>
               </select>
             </label>
+            <label class="filter-select">
+              <span class="sr-only">목록 정렬</span>
+              <select id="sortOrder">
+                <option value="">↕️ 원본 순서</option>
+                <option value="section">섹션(모둠)별로 묶기</option>
+                <option value="author">작성자순</option>
+                <option value="date">작성일순 (오래된 글부터)</option>
+                <option value="title">제목순</option>
+              </select>
+            </label>
             <div class="filter-btns">
               <button id="selectAll" class="secondary sm-btn" type="button">전체 선택</button>
               <button id="selectNone" class="secondary sm-btn" type="button">전체 해제</button>
             </div>
           </div>
 
-          <!-- 좌측 게시물 카드 목록 + 우측 선택 게시물 상세 내용 -->
+          <p id="resultCount" class="result-count" aria-live="polite"></p>
+
+          <!-- 좌측 게시물 카드 목록 + 우측 선택 게시물 상세 내용 (좁은 화면에서는 글을 누르면 상세가 전체 화면으로 열림) -->
           <div class="workspace">
             <div id="posts" class="posts-list">
               <p class="empty-state">게시물이 없습니다.</p>
@@ -385,6 +401,9 @@
         </div>
       </footer>
     </main>
+
+    <!-- 인쇄·PDF 저장 전용 문서. 화면에서는 숨기고 인쇄할 때만 보인다. -->
+    <div id="printDoc" class="print-doc" aria-hidden="true"></div>
 
     <dialog id="qrDialog" class="install-dialog qr-dialog" aria-labelledby="qrTitle">
       <h2 id="qrTitle">📱 카메라로 찍어서 들어와요</h2>

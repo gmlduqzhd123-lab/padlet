@@ -169,6 +169,9 @@ const metric = async (page, id) =>
 
     // 7: 필터 중 전체 선택/해제는 보이는 글에만 적용된다.
     await page.locator("#search").fill("가상 게시물 1");
+    await page.waitForFunction(() =>
+      /개 중/.test(document.getElementById("resultCount").textContent),
+    );
     const visible = await page.locator(".post").count();
     assert(visible > 0 && visible < 100);
     assert.equal(
@@ -180,6 +183,9 @@ const metric = async (page, id) =>
     await page.locator("#selectAll").click();
     assert.equal(await metric(page, "metricSelected"), 100);
     await page.locator("#search").fill("");
+    await page.waitForFunction(() =>
+      /모두 표시/.test(document.getElementById("resultCount").textContent),
+    );
     assert.equal(await page.locator("#selectAll").textContent(), "전체 선택");
     pass(`select all/none scoped to ${visible} visible posts while filtered`);
 

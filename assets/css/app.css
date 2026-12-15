@@ -1540,10 +1540,124 @@ footer .copyright {
   margin-top: 14px;
 }
 
+.result-count {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.import-note {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.import-note:empty {
+  display: none;
+}
+
+.post-group {
+  margin: 8px 2px 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.post-group:first-child {
+  margin-top: 0;
+}
+
+.detail-back {
+  display: none;
+  width: auto;
+  margin: 0 0 14px;
+}
+
+/* 인쇄 · PDF 저장 전용 문서 */
+.print-doc {
+  display: none;
+}
+
+@page {
+  margin: 18mm 16mm;
+}
+
+@media print {
+  body > *:not(.print-doc) {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  .print-doc {
+    display: block;
+    color: #000;
+    font-size: 11.5pt;
+    line-height: 1.65;
+  }
+  .print-doc h1 {
+    font-size: 20pt;
+    margin: 0 0 4pt;
+  }
+  .print-doc h2 {
+    font-size: 14pt;
+    margin: 0 0 3pt;
+    break-after: avoid;
+  }
+  .print-doc article {
+    margin-top: 18pt;
+    padding-top: 12pt;
+    border-top: 1px solid #999;
+  }
+  .print-basis,
+  .print-meta {
+    margin: 0 0 6pt;
+    font-size: 9.5pt;
+    color: #444;
+    break-after: avoid;
+  }
+  .print-body {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* 반응형 미디어 쿼리 (태블릿 & 모바일) */
 @media (max-width: 1024px) {
   .workspace {
     grid-template-columns: 1fr;
+  }
+  /* 한 줄 배치에서는 목록만 보여 주고, 글을 누르면 상세가 전체 화면으로 열린다 */
+  #posts {
+    max-height: none;
+  }
+  #detail {
+    display: none;
+  }
+  #detail.open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    padding: 16px 18px 40px;
+    overscroll-behavior: contain;
+  }
+  #detail.open pre {
+    max-height: none;
+  }
+  body.detail-open {
+    overflow: hidden;
+  }
+  .detail-back {
+    display: inline-flex;
   }
   .summary-dashboard {
     grid-template-columns: repeat(2, minmax(0, 1fr));

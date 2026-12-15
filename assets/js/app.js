@@ -87,7 +87,9 @@ let table = null,
   autoImportTimer = null,
   isSampleMode = false,
   detailBlobUrls = [],
-  visiblePostIds = [];
+  visiblePostIds = [],
+  detailOpen = false,
+  searchTimer = null;
 let remoteUrls = new Map(),
   approvedHosts = new Map();
 
@@ -157,6 +159,8 @@ function installProject(next, nextAssets = [], sampleFlag = false) {
   active = project.posts[0]?.id;
   approvedHosts = new Map();
   quickFilter = "all";
+  closeDetail(false);
+  $("sortOrder").value = "";
   if ($("confirmSave")) $("confirmSave").checked = true;
   $("sectionFilter").replaceChildren(node("option", "📂 모든 섹션(모둠)"));
   $("sectionFilter").firstChild.value = "";
@@ -232,6 +236,12 @@ function resetProject() {
   text("organized", "");
   text("saveResult", "");
   text("attachAddStatus", "");
+  text("importNote", "");
+  text("resultCount", "");
+  closeDetail(false);
+  $("printDoc").replaceChildren();
+  $("sortOrder").value = "";
+  $("encoding").value = "auto";
   $("sectionFilter").replaceChildren(node("option", "📂 모든 섹션(모둠)"));
   $("sectionFilter").firstChild.value = "";
   $("search").value = "";
@@ -293,6 +303,8 @@ function setRemoteBusy(value) {
     "search",
     "sectionFilter",
     "typeFilter",
+    "sortOrder",
+    "printDocBtn",
   ])
     if ($(id)) $(id).disabled = value;
   $("importButton").disabled = value || !table;
@@ -737,6 +749,12 @@ async function executeLocalImport() {
     remoteUrls = new Map();
     installProject(next, nextAssets, false);
     text("importStatus", "");
+    text(
+      "importNote",
+      table.encodingAuto && table.encoding !== "utf-8"
+        ? `CSV 글자 인코딩을 ${encodingLabel(table.encoding)}(으)로 자동 판별해 읽었습니다. 글자가 깨져 보이면 처음 화면의 설정에서 인코딩을 직접 선택하세요.`
+        : "",
+    );
   } catch (e) {
     announce(e);
   } finally {
@@ -977,6 +995,59 @@ for (const card of document.querySelectorAll(".metric-card")) {
   });
 }
 
+const narrowLayout = () => matchMedia("(max-width: 1024px)").matches;
+
+function closeDetail(restoreFocus) {
+  const wasOpen = detailOpen;
+  detailOpen = false;
+  $("detail").classList.remove("open");
+  document.body.classList.remove("detail-open");
+  if (restoreFocus && wasOpen)
+    [...$("posts").children]
+      .find((item) => item.dataset.postId === active)
+      ?.querySelector("button")
+      ?.focus();
+}
+
+function encodingLabel(name) {
+  return (
+    {
+      "euc-kr": "한국어 EUC-KR/CP949",
+      "utf-16le": "UTF-16",
+      "utf-16be": "UTF-16",
+    }[name] || name.toUpperCase()
+  );
+}
+
+// 목록 표시 순서만 바꾼다. 저장되는 문서와 원문 순서는 그대로다.
+function orderedPosts(mode) {
+  const list = [...project.posts];
+  const text = (a, b) => {
+    if (!a !== !b) return a ? -1 : 1; // 값이 없는 글은 뒤로
+    return String(a || "").localeCompare(String(b || ""), "ko");
+  };
+  if (mode === "section") {
+    const order = new Map(project.sections.map((s, i) => [s.id, i]));
+    list.sort((a, b) => order.get(a.sectionId) - order.get(b.sectionId));
+  } else if (mode === "author")
+    list.sort((a, b) => text(a.authorOriginal, b.authorOriginal));
+  else if (mode === "title")
+    list.sort((a, b) => text(a.titleOriginal, b.titleOriginal));
+  else if (mode === "date") {
+    // 원문 날짜 문자열을 해석할 수 있을 때만 비교하고, 해석 못 하는 글은 원본 순서대로 뒤에 둔다.
+    const time = (p) => {
+      const t = Date.parse(p.createdAtOriginal || "");
+      return Number.isNaN(t) ? Infinity : t;
+    };
+    list.sort((a, b) => {
+      const x = time(a),
+        y = time(b);
+      return x === y ? 0 : x < y ? -1 : 1;
+    });
+  }
+  return list;
+}
+
 function options() {
   return { author: $("showAuthor").checked, date: $("showDate").checked };
 }
@@ -1053,8 +1124,12 @@ function render() {
     section = $("sectionFilter").value,
     type = $("typeFilter").value;
 
-  for (const p of project.posts) {
+  const sortMode = $("sortOrder").value;
+  let lastGroup = null;
+  for (const p of orderedPosts(sortMode)) {
     const refs = project.attachments.filter((a) => a.postIds.includes(p.id));
+    const sectionName =
+      project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
     const hasUnresolved = refs.some(
       (a) => !a.assetId && a.status !== "linked_only",
     );
@@ -1063,7 +1138,9 @@ function render() {
     if (
       (section && p.sectionId !== section) ||
       (q &&
-        !(String(p.titleOriginal) + " " + p.bodyPlain)
+        ![p.titleOriginal, p.bodyPlain, p.authorOriginal, sectionName]
+          .map((x) => String(x || ""))
+          .join("\n")
           .toLowerCase()
           .includes(q)) ||
       (type === "body" && !p.bodyOriginal) ||
@@ -1077,6 +1154,12 @@ function render() {
       continue;
 
     visiblePostIds.push(p.id);
+    if (sortMode === "section" && lastGroup !== p.sectionId) {
+      lastGroup = p.sectionId;
+      const heading = node("h4", sectionName);
+      heading.className = "post-group";
+      $("posts").append(heading);
+    }
     const card = node("div");
     card.className = "post" + (p.id === active ? " active" : "");
     card.dataset.postId = p.id;
@@ -1108,11 +1191,12 @@ function render() {
       active = p.id;
       for (const item of $("posts").children) item.classList.remove("active");
       card.classList.add("active");
+      detailOpen = true;
       renderDetail();
+      // 좁은 화면에서는 상세가 전체 화면으로 열리므로 닫기 버튼으로 포커스를 옮긴다.
+      if (narrowLayout()) $("detail").querySelector(".detail-back")?.focus();
     };
 
-    const sectionName =
-      project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
     const attachStatus = hasUnresolved
       ? `⚠️ 첨부 확인 필요 (${refs.length}개)`
       : refs.length
@@ -1127,7 +1211,13 @@ function render() {
     );
     $("posts").append(card);
   }
-  if (!$("posts").children.length)
+  text(
+    "resultCount",
+    visiblePostIds.length === project.posts.length
+      ? `게시물 ${project.posts.length}개 모두 표시`
+      : `게시물 ${project.posts.length}개 중 ${visiblePostIds.length}개 표시`,
+  );
+  if (!visiblePostIds.length)
     $("posts").append(
       node(
         "p",
@@ -1169,7 +1259,15 @@ function renderDetail() {
   clearDetailBlobs();
   const p = project?.posts.find((x) => x.id === active);
   $("detail").replaceChildren();
+  $("detail").classList.toggle("open", detailOpen && !!p);
+  document.body.classList.toggle("detail-open", detailOpen && !!p);
   if (!p) return;
+
+  const back = node("button", "← 목록으로");
+  back.type = "button";
+  back.className = "secondary sm-btn detail-back";
+  back.onclick = () => closeDetail(true);
+  $("detail").append(back);
 
   const sectionName =
     project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
@@ -1339,13 +1437,83 @@ function renderDetail() {
 }
 
 for (const id of [
-  "search",
   "sectionFilter",
   "typeFilter",
+  "sortOrder",
   "showAuthor",
   "showDate",
 ])
   $(id).oninput = render;
+// 검색은 글자마다 전체 목록·문서를 다시 만들지 않도록 잠깐 모았다가 한 번만 그린다.
+$("search").oninput = () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(render, 150);
+};
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && detailOpen && narrowLayout()) closeDetail(true);
+});
+
+// 인쇄 · PDF 저장: 체크한 글의 정리본을 인쇄 전용 문서로 만든 뒤 브라우저 인쇄 창을 연다.
+// 원격 요청이나 파일 저장은 하지 않으며, PDF 저장 여부는 브라우저 인쇄 창에서 사용자가 정한다.
+function buildPrintDoc() {
+  const doc = $("printDoc");
+  doc.replaceChildren();
+  if (!project) return 0;
+  const posts = project.posts.filter((p) => p.selected);
+  const opts = options();
+  const basis =
+    project.coverage.basis === "api-response"
+      ? "가져온 API 응답 기준"
+      : "내보내기 파일 기준";
+  doc.append(
+    node("h1", $("exportName").value.trim() || "패들렛 글 모음"),
+    node("p", `${basis} · 게시물 ${posts.length}개`),
+  );
+  doc.lastChild.className = "print-basis";
+  for (const p of posts) {
+    const article = node("article");
+    const sectionName =
+      project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
+    const meta = [`섹션: ${sectionName}`];
+    if (opts.author)
+      meta.push(`작성자: ${p.authorOriginal || "원본에 정보 없음"}`);
+    if (opts.date)
+      meta.push(`작성일: ${p.createdAtOriginal || "원본에 정보 없음"}`);
+    const metaP = node("p", meta.join(" · "));
+    metaP.className = "print-meta";
+    const body = node("div", p.bodyOrganized || "[본문 없음]");
+    body.className = "print-body";
+    article.append(node("h2", p.titleOriginal || "[제목 없음]"), metaP, body);
+    const names = project.attachments
+      .filter((a) => a.postIds.includes(p.id))
+      .map((a) => a.originalName || a.reference);
+    if (names.length) {
+      const attach = node("p", "첨부: " + names.join(", "));
+      attach.className = "print-meta";
+      article.append(attach);
+    }
+    doc.append(article);
+  }
+  return posts.length;
+}
+$("printDocBtn").onclick = () => {
+  if (busy) return;
+  try {
+    checkSave();
+    buildPrintDoc();
+    text(
+      "saveResult",
+      "🖨️ 인쇄 창을 열었습니다. PDF로 남기려면 인쇄 창의 대상(프린터)에서 ‘PDF로 저장’을 고르세요. 실제 인쇄·저장 여부는 앱이 확인하지 못합니다.",
+    );
+    window.print();
+  } catch (e) {
+    text("saveResult", e.message);
+  }
+};
+// 브라우저 메뉴(Ctrl+P)로 인쇄해도 같은 문서가 나오게 한다.
+window.addEventListener("beforeprint", buildPrintDoc);
+window.addEventListener("afterprint", () => $("printDoc").replaceChildren());
 
 for (const [id, selected] of [
   ["selectAll", true],

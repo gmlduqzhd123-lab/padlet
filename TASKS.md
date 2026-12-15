@@ -1,5 +1,7 @@
 # 구현 작업 목록
 
+2026-12-15 2차 사용성 개선: CSV 인코딩 자동 감지, 작성자·섹션 검색과 결과 수, 목록 정렬·섹션 묶음, 좁은 화면 상세 전체 화면, 인쇄·PDF 문서. `node tests/ux2.cjs` 가상 자료 회귀 7개 PASS, `tests/fixes.cjs` 9개 재실행 PASS. 실제 프린터/PDF 저장·실기기·공개 배포는 NOT_RUN. README 하단 기록 참조.
+
 2026-12-15 1차 사용성 결함 수정: 결과 화면 첨부 추가·자동 재연결, 연결 해제, 리셋 확인, 필터 범위 선택, 키보드 조작, 좁은 화면 넘침. `node tests/fixes.cjs` 가상 자료 회귀 9개 PASS. 기존 run/api/design 시험과 공개 배포·실기기 검수는 NOT_RUN. README 하단 기록 참조.
 
 2026-10-09 T-02 수정본 후속 배포 완료: a7ffd3e main 반영, Pages completed/success, 공개 출처 가상 회귀 5개 PASS. 최신 기록 docs/T02_FIX_REPORT.md. 이전 미배포 표현은 당시 기록이며 실제 인증 API 검증은 계속 NOT_RUN이다.
