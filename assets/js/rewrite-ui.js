@@ -16,7 +16,7 @@ import {
   maskCandidates,
   buildBundle,
 } from "./rewrite-prep.js";
-import { makeZip } from "./export.js";
+import { makeZip, createWorkFolder, writeFile } from "./export.js";
 import { safeName } from "./security.js";
 
 const $ = (id) => document.getElementById(id);
@@ -51,8 +51,11 @@ function updateSummary() {
   $("rewriteSummary").textContent = reviews.size
     ? `저장할 게시물 ${selected.length}개 중 검토 완료 ${reviewed}개 · 묶음에는 검토 완료한 글만 들어갑니다.`
     : "";
-  $("rewriteDownload").disabled =
+  const blocked =
     host.isBusy() || !reviewed || !$("rewriteMaskConfirm").checked;
+  $("rewriteDownload").disabled = blocked;
+  $("rewriteFolder").disabled =
+    blocked || !(window.showDirectoryPicker && isSecureContext);
 }
 
 function buildCard(post, project) {
@@ -262,21 +265,57 @@ function buildList() {
   updateSummary();
 }
 
+function currentBundle(project) {
+  if (!$("rewriteMaskConfirm").checked)
+    throw Error("마스킹 검토 완료를 직접 체크해 주세요.");
+  return buildBundle(project, reviews, {
+    purpose: $("rewritePurpose").value,
+    length: $("rewriteLength").value,
+    tone: $("rewriteTone").value,
+    quote: $("rewriteQuote").value,
+    unknown: $("rewriteUnknown").value,
+    audience: $("rewriteAudience").value,
+    maskingConfirmed: true,
+  });
+}
+
+// 사용자가 고른 폴더 안의 새 작업 폴더에만 쓴다. 스트림을 닫은 파일만 saved로 센다.
+async function saveToFolder() {
+  const project = host.getProject();
+  if (!project || host.isBusy()) return;
+  try {
+    const bundle = currentBundle(project);
+    const parent = await window.showDirectoryPicker({ mode: "readwrite" });
+    const created = await createWorkFolder(
+      parent,
+      safeName(host.exportName() || "패들렛정리") +
+        "_재창작준비_" +
+        Date.now(),
+    );
+    const records = [];
+    for (const [path, bytes] of bundle.files)
+      records.push(await writeFile(created.root, path, bytes));
+    const saved = records.filter((r) => r.status === "saved").length;
+    const failed = records.filter((r) => r.status === "failed");
+    $("rewriteStatus").textContent =
+      `‘${parent.name}/${created.name}’ 폴더에 파일 ${saved}개를 저장했습니다 (검토 완료한 글 ${bundle.count}개).` +
+      (failed.length
+        ? ` 쓰기 실패 ${failed.length}개: ${failed.map((r) => r.path).join(", ")} · 권한과 디스크 여유를 확인한 뒤 다시 저장하세요.`
+        : "") +
+      " 원본 첨부·작성자·원문 링크·이름 목록은 넣지 않았습니다.";
+  } catch (error) {
+    $("rewriteStatus").textContent =
+      error.name === "AbortError"
+        ? "폴더 선택이 취소되었습니다. 검토 내용은 그대로 있습니다."
+        : error.message || String(error);
+  }
+}
+
 function download() {
   const project = host.getProject();
   if (!project || host.isBusy()) return;
   try {
-    if (!$("rewriteMaskConfirm").checked)
-      throw Error("마스킹 검토 완료를 직접 체크해 주세요.");
-    const bundle = buildBundle(project, reviews, {
-      purpose: $("rewritePurpose").value,
-      length: $("rewriteLength").value,
-      tone: $("rewriteTone").value,
-      quote: $("rewriteQuote").value,
-      unknown: $("rewriteUnknown").value,
-      audience: $("rewriteAudience").value,
-      maskingConfirmed: true,
-    });
+    const bundle = currentBundle(project);
     const url = URL.createObjectURL(
       new Blob([makeZip(bundle.files)], { type: "application/zip" }),
     );
@@ -307,6 +346,7 @@ export function initRewritePrep(options) {
   $("rewriteTagDictionary").value = DEFAULT_TAG_DICTIONARY;
   $("rewriteBuild").onclick = buildList;
   $("rewriteDownload").onclick = download;
+  $("rewriteFolder").onclick = saveToFolder;
   $("rewriteMaskConfirm").onchange = updateSummary;
   // 이름 목록이 바뀌면 이미 만든 카드의 후보를 다시 찾는다.
   $("rewriteNames").oninput = () => {

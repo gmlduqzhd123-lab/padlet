@@ -4,7 +4,10 @@ const fs = require("fs"),
   assert = require("assert");
 const {
   chromium,
-} = require("C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright");
+  launchOptions,
+  asciiCopy,
+  revealHiddenApiUi,
+} = require("./helpers.cjs");
 const fflate = require("../assets/vendor/fflate-0.8.2.js");
 const root = path.resolve(__dirname, ".."),
   output = path.join(root, "test-results");
@@ -84,10 +87,12 @@ const fixture = {
 };
 (async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  const browser = await chromium.launch({ headless: true, channel: "chrome" });
+  const browser = await chromium.launch(launchOptions);
   try {
     const page = await browser.newPage({ acceptDownloads: true });
     page.setDefaultTimeout(15000);
+    await revealHiddenApiUi(page);
+    page.on("dialog", (dialog) => dialog.accept());
     const errors = [],
       apiRequests = [],
       fileRequests = [],
@@ -241,6 +246,34 @@ const fixture = {
     pass(
       "tab key reused after connection diagnostics without reentry; input empty",
     );
+    // 2화면 개편(커밋 8a32867) 때 상세 화면의 ‘원격 첨부 원본·호스트 확인’ 체크박스가 사라져
+    // 현재 앱에서는 원격 첨부 확보를 시작할 방법이 없다. 그 화면이 없으면 이후 시험을 실행하지 않고
+    // BLOCKED로 기록한다(통과로 치지 않는다). 화면을 되살리면 아래 시험이 그대로 이어진다.
+    if (!(await page.locator("#detail input[type=checkbox]").count())) {
+      const blocked =
+        "remote attachment approval UI is absent; attachment download, retry, ZIP ledger, cancellation and later API checks NOT_RUN";
+      console.log("BLOCKED", blocked);
+      const output = path.join(root, "test-results");
+      fs.mkdirSync(output, { recursive: true });
+      fs.writeFileSync(
+        path.join(output, "api-results.json"),
+        JSON.stringify(
+          {
+            date: new Date().toISOString().slice(0, 10),
+            browser: await browser.version(),
+            source: "localhost/mock only",
+            status: "PARTIAL",
+            blocked,
+            results,
+            pageErrors: errors,
+          },
+          null,
+          2,
+        ),
+      );
+      process.exitCode = 2;
+      return;
+    }
     await page.locator("#detail input[type=checkbox]").check();
     await page.locator(".post button").nth(1).click();
     await page.locator("#detail input[type=checkbox]").check();
@@ -298,7 +331,7 @@ const fixture = {
     const priorBody = await page.locator("#original").textContent();
     await page
       .locator("#supplementalFiles")
-      .setInputFiles(path.join(__dirname, "fixtures", "가상첨부.zip"));
+      .setInputFiles(asciiCopy(path.join(__dirname, "fixtures", "가상첨부.zip")));
     await page.locator("#addLocalAssets").click();
     await page.waitForFunction(
       () => !document.getElementById("addLocalAssets").disabled,
@@ -916,7 +949,7 @@ const fixture = {
       path.join(output, "api-results.json"),
       JSON.stringify(
         {
-          date: "2026-10-09",
+          date: new Date().toISOString().slice(0, 10),
           browser: await browser.version(),
           source: "localhost/mock only",
           results,

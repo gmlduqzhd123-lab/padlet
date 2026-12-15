@@ -12,6 +12,7 @@ import {
   finalize,
   makeZip,
   writeFolder,
+  authorAliases,
 } from "./export.js";
 import { safeUrl, safeName, utf8 } from "./security.js";
 import { createApiClient } from "./api-client.js";
@@ -76,7 +77,7 @@ function formatPostOrganized(p) {
   const lines = [];
   lines.push(`제목: ${p.titleOriginal || "[제목 없음]"}`);
   if ($("showAuthor")?.checked) {
-    lines.push(`작성자: ${p.authorOriginal || "원본에 정보 없음"}`);
+    lines.push(`작성자: ${shownAuthor(p) || "원본에 정보 없음"}`);
   }
   if ($("showDate")?.checked) {
     lines.push(`작성일: ${p.createdAtOriginal || "원본에 정보 없음"}`);
@@ -112,7 +113,7 @@ function installProject(next, nextAssets = [], sampleFlag = false) {
   closeDetail(false);
   resetRewritePrep();
   $("sortOrder").value = "";
-  if ($("confirmSave")) $("confirmSave").checked = true;
+  $("anonymizeAuthors").checked = false;
   $("sectionFilter").replaceChildren(node("option", "📂 모든 섹션(모둠)"));
   $("sectionFilter").firstChild.value = "";
   for (const s of project.sections) {
@@ -194,6 +195,7 @@ function resetProject() {
   $("zipPreview").open = false;
   $("showAuthor").checked = true;
   $("showDate").checked = true;
+  $("anonymizeAuthors").checked = false;
   $("printDoc").replaceChildren();
   $("sortOrder").value = "";
   $("encoding").value = "auto";
@@ -268,7 +270,7 @@ function setRemoteBusy(value) {
   if (value) $("saveFolder").disabled = true;
   $("dataFile").disabled = value;
   for (const control of document.querySelectorAll(
-    "#posts input, #posts button, #detail input, #detail select, #detail button, #mapping select, #sheet, #encoding, #showAuthor, #showDate, #confirmSave",
+    "#posts input, #posts button, #detail input, #detail select, #detail button, #mapping select, #sheet, #encoding, #showAuthor, #showDate, #anonymizeAuthors",
   )) {
     if (value) {
       if (control.dataset.wasDisabled === undefined)
@@ -542,7 +544,6 @@ async function addLocalAssets() {
       file.id = "F-local-" + crypto.randomUUID();
       assets.push(file);
     }
-    $("confirmSave").checked = true;
     // 내보내기 파일 기준 자료만 파일명으로 다시 대조한다. API 응답의 원본 미확인 후보는 수동 연결로 남긴다.
     const result =
       project.sourceMode === "local"
@@ -1006,7 +1007,19 @@ function orderedPosts(mode) {
 }
 
 function options() {
-  return { author: $("showAuthor").checked, date: $("showDate").checked };
+  return {
+    author: $("showAuthor").checked,
+    date: $("showDate").checked,
+    anonymize: $("anonymizeAuthors").checked,
+  };
+}
+
+// 저장·복사·인쇄 문서에 나갈 작성자 표기. 가리기를 켜면 ‘작성자N’으로 바꾼다.
+// 화면의 목록·배지는 검토를 위해 원래 이름을 그대로 보여 준다.
+function shownAuthor(p) {
+  if (!p.authorOriginal || !$("anonymizeAuthors").checked)
+    return p.authorOriginal;
+  return authorAliases(project).get(p.authorOriginal);
 }
 
 function render() {
@@ -1063,6 +1076,13 @@ function render() {
       : quickFilter === cardMode;
     card.classList.toggle("active", isActive);
   }
+
+  text(
+    "savePrivacyNote",
+    $("anonymizeAuthors").checked
+      ? "작성자 칸은 ‘작성자N’으로 바뀌어 저장됩니다. 제목·본문·첨부 파일 안에 적힌 이름은 그대로이니 공유 전에 직접 확인하세요."
+      : "저장·복사·인쇄 문서에는 원문과 작성자 이름이 그대로 들어갑니다. 다른 사람과 공유하기 전에 내용을 확인하세요.",
+  );
 
   const unlinkedList = assets
     .filter((f) => !project.attachments.some((a) => a.assetId === f.id))
@@ -1448,6 +1468,7 @@ for (const id of [
   "sortOrder",
   "showAuthor",
   "showDate",
+  "anonymizeAuthors",
 ])
   $(id).oninput = render;
 // 검색은 글자마다 전체 목록·문서를 다시 만들지 않도록 잠깐 모았다가 한 번만 그린다.
@@ -1483,7 +1504,7 @@ function buildPrintDoc() {
       project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
     const meta = [`섹션: ${sectionName}`];
     if (opts.author)
-      meta.push(`작성자: ${p.authorOriginal || "원본에 정보 없음"}`);
+      meta.push(`작성자: ${shownAuthor(p) || "원본에 정보 없음"}`);
     if (opts.date)
       meta.push(`작성일: ${p.createdAtOriginal || "원본에 정보 없음"}`);
     const metaP = node("p", meta.join(" · "));
@@ -1545,9 +1566,6 @@ function getExportBaseName() {
 function checkSave() {
   if (!project || !project.posts.some((p) => p.selected))
     throw Error("먼저 저장할 게시물을 하나 이상 체크해 주세요.");
-  if ($("confirmSave") && !$("confirmSave").checked) {
-    $("confirmSave").checked = true;
-  }
 }
 
 $("saveZip").onclick = () => {
@@ -1573,7 +1591,7 @@ $("saveZip").onclick = () => {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     text(
       "saveResult",
-      `✅ '${a.download}' 다운로드가 시작되었습니다! (포함된 파일 ${files.size}개 · 브라우저 다운로드 폴더를 확인하세요)`,
+      `✅ '${a.download}' 다운로드가 시작되었습니다. (포함된 파일 ${files.size}개) 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.`,
     );
   } catch (e) {
     text("saveResult", e.message);

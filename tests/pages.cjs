@@ -1,13 +1,15 @@
 // Developer-only smoke test of the deployed static app. Fictional local data only.
+// 기본 대상은 공개 Pages다. PADLET_PAGES_URL로 다른 출처(예: 로컬 임시 서버)를 지정하면
+// 스크립트 자체만 점검할 수 있으며, 그 결과는 공개 배포 검수가 아니다.
 const fs = require("fs");
 const path = require("path");
 const assert = require("assert");
-const {
-  chromium,
-} = require("C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright");
+const { chromium, launchOptions, asciiCopy } = require("./helpers.cjs");
 const fflate = require("../assets/vendor/fflate-0.8.2.js");
+const target =
+  process.env.PADLET_PAGES_URL || "https://gmlduqzhd123-lab.github.io/padlet/";
 (async () => {
-  const browser = await chromium.launch({ headless: true, channel: "chrome" });
+  const browser = await chromium.launch(launchOptions);
   try {
     const page = await browser.newPage({ acceptDownloads: true });
     page.setDefaultTimeout(20000);
@@ -22,48 +24,35 @@ const fflate = require("../assets/vendor/fflate-0.8.2.js");
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("requestfailed", (r) => failed.push(r.url()));
     page.on("request", (r) => requests.push(r.url()));
-    const response = await page.goto(
-      "https://gmlduqzhd123-lab.github.io/padlet/",
-    );
+    page.on("dialog", (dialog) => dialog.accept());
+    const response = await page.goto(target);
     assert.equal(response.status(), 200);
     assert.equal(await page.title(), "엽쌤의 패들렛 정리함");
     await page.waitForFunction(
       () => !document.getElementById("dataFile").disabled,
     );
-    assert.equal(
-      await page.locator("#collectApi").textContent(),
-      "게시물 가져오기",
-    );
-    pass("live Pages HTTP 200, new version and Worker ready");
+    // 이번 판에만 있는 요소로 새 버전이 배포되었는지 확인한다.
+    assert.equal(await page.locator("#rewritePrep").count(), 1);
+    assert.equal(await page.locator("#encoding").inputValue(), "auto");
+    assert(await page.locator("#collect").isHidden());
+    pass("HTTP 200, current version markers and Worker ready");
     const initialRequests = requests.length;
-    await page
-      .locator("#boardUrl")
-      .fill("https://padlet.com/demo/board-abcdefghijklmnop");
-    await page.locator("#collectApi").click();
-    assert.match(
-      await page.locator("#diagnosis").textContent(),
-      /API 연결 검사 안 함/,
-    );
-    assert.equal(
-      await page.locator("#apiConnection").evaluate((n) => n.open),
-      true,
-    );
-    await page.locator("#collectApi").click();
-    assert.equal(requests.length, initialRequests);
-    pass("live no-key guidance and zero remote data requests");
     for (const name of ["가상100.csv", "가상100.xlsx"]) {
-      await page
-        .locator("#dataFile")
-        .setInputFiles(path.join(__dirname, "fixtures", name));
-      await page.waitForFunction(
-        () => !document.getElementById("importButton").disabled,
-      );
+      if (await page.locator("#resultScreen").isVisible())
+        await page.locator("#resetWorkspaceBtn").click();
       await page
         .locator("#attachments")
-        .setInputFiles(path.join(__dirname, "fixtures", "가상첨부.zip"));
-      await page.locator("#importButton").click();
-      await page.waitForFunction(() =>
-        document.getElementById("stats").textContent.includes("가져옴 100"),
+        .setInputFiles(
+          asciiCopy(path.join(__dirname, "fixtures", "가상첨부.zip")),
+        );
+      await page
+        .locator("#dataFile")
+        .setInputFiles(asciiCopy(path.join(__dirname, "fixtures", name)));
+      await page.waitForFunction(
+        () =>
+          !document.getElementById("resultScreen").hidden &&
+          document.getElementById("stats").textContent.includes("가져옴 100") &&
+          !document.body.classList.contains("is-busy"),
       );
       assert.equal(await page.locator(".post").count(), 100);
       assert.match(
@@ -71,9 +60,8 @@ const fflate = require("../assets/vendor/fflate-0.8.2.js");
         /숫자 123 유지/,
       );
       assert.match(await page.locator("#stats").textContent(), /미확보 2/);
-      pass("live fictional " + name + " import with attachment/missing ledger");
+      pass("fictional " + name + " import with attachment/missing ledger");
     }
-    await page.locator("#confirmSave").check();
     const pendingDownload = page.waitForEvent("download");
     await page.locator("#saveZip").click();
     const output = path.resolve(__dirname, "../test-results");
@@ -85,13 +73,13 @@ const fflate = require("../assets/vendor/fflate-0.8.2.js");
     assert(zip["02_줄글정리/글_읽기.html"]);
     assert.match(
       await page.locator("#saveResult").textContent(),
-      /다운로드 시작/,
+      /다운로드 시작만 확인/,
     );
     assert.equal(requests.length, initialRequests);
     assert.deepEqual(errors, []);
     assert.deepEqual(failed, []);
     pass(
-      "live ZIP downloaded and independently decompressed; no disk-saved claim, page errors or data requests",
+      "ZIP downloaded and independently decompressed; no disk-saved claim, page errors or data requests",
     );
     await page.screenshot({
       path: path.join(output, "pages-desktop.png"),
@@ -101,8 +89,9 @@ const fflate = require("../assets/vendor/fflate-0.8.2.js");
       path.join(output, "pages-results.json"),
       JSON.stringify(
         {
-          date: "2026-10-09",
+          date: new Date().toISOString().slice(0, 10),
           url: page.url(),
+          livePages: !process.env.PADLET_PAGES_URL,
           browser: await browser.version(),
           results,
           pageErrors: errors,

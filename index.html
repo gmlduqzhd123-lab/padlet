@@ -238,7 +238,9 @@
             <span class="doc-options-label">저장·복사·인쇄 문서에 표시</span>
             <label class="check-pill"><input id="showAuthor" type="checkbox" checked /> 작성자</label>
             <label class="check-pill"><input id="showDate" type="checkbox" checked /> 작성일</label>
+            <label class="check-pill"><input id="anonymizeAuthors" type="checkbox" /> 작성자 이름 가리기 (작성자1, 작성자2…)</label>
           </div>
+          <p id="savePrivacyNote" class="save-privacy-note"></p>
 
           <p id="importNote" class="import-note" aria-live="polite"></p>
 
@@ -268,10 +270,6 @@
                 <span id="capability" class="capability-note"></span>
               </div>
               <button id="downloadRemote" class="secondary sm-btn" type="button" hidden>원격 첨부 확보</button>
-              <label class="confirm-check" hidden>
-                <input id="confirmSave" type="checkbox" checked />
-                <span>확인 완료</span>
-              </label>
             </div>
           </details>
         </section>
@@ -432,7 +430,10 @@
               <input id="rewriteMaskConfirm" type="checkbox" />
               <span>묶음에 넣을 글의 개인정보 가리기를 직접 검토했습니다. (자동 탐지는 일부 형식만 찾습니다)</span>
             </label>
-            <button id="rewriteDownload" class="primary-btn sm-btn" type="button" disabled>재창작 묶음 ZIP 다운로드</button>
+            <div class="rewrite-mode">
+              <button id="rewriteDownload" class="primary-btn sm-btn" type="button" disabled>재창작 묶음 ZIP 다운로드</button>
+              <button id="rewriteFolder" class="secondary sm-btn" type="button" disabled>폴더 선택 · 새 폴더에 묶음 저장</button>
+            </div>
           </div>
         </section>
       </details>
