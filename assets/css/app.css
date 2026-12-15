@@ -1540,6 +1540,223 @@ footer .copyright {
   margin-top: 14px;
 }
 
+.doc-options {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.doc-options-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.zip-preview-details {
+  margin-top: 12px;
+}
+
+.zip-preview-folders {
+  margin: 8px 0;
+  padding-left: 20px;
+  font-size: 13.5px;
+}
+
+.zip-preview-list {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.attach-thumb-btn {
+  display: block;
+  width: auto;
+  min-height: 0;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.image-dialog {
+  max-width: min(92vw, 900px);
+}
+
+.image-dialog img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto 10px;
+  border-radius: 10px;
+}
+
+.confirm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 재창작 준비 서랍: 결과가 있을 때만 보인다 */
+.rewrite-drawer {
+  display: none;
+}
+
+body.has-project .rewrite-drawer {
+  display: block;
+  margin-top: 18px;
+}
+
+.rewrite-settings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.rewrite-settings.wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rewrite-settings label,
+.rewrite-card label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rewrite-drawer textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--surface-pure);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  resize: vertical;
+}
+
+.rewrite-list {
+  display: grid;
+  gap: 14px;
+  margin: 14px 0;
+}
+
+.rewrite-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.rewrite-card-id {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.rewrite-excerpts {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-pure);
+}
+
+.rewrite-excerpts legend {
+  padding: 0 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.rewrite-card .rewrite-sentence {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: start;
+  padding: 5px 0;
+  font-weight: 500;
+  font-size: 13.5px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.rewrite-sentence small {
+  grid-column: 2;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.rewrite-mode {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rewrite-mode button {
+  width: auto;
+  margin: 0;
+}
+
+.rewrite-privacy {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-pure);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.rewrite-privacy:not([data-count="0"]) {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: transparent;
+}
+
+.rewrite-privacy p {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.rewrite-privacy button {
+  width: auto;
+  margin: 0;
+}
+
+.rewrite-finish {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.rewrite-finish button {
+  width: auto;
+  margin: 0;
+}
+
 .result-count {
   margin: 0 0 10px;
   font-size: 13px;
@@ -1711,6 +1928,9 @@ footer .copyright {
   }
   .attach-add-bar button {
     width: 100%;
+  }
+  .rewrite-settings {
+    grid-template-columns: minmax(0, 1fr);
   }
   .install-button,
   .reset-btn {

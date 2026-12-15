@@ -18,64 +18,14 @@ import { createApiClient } from "./api-client.js";
 import { collectBoard, collectAttachmentInfo } from "./api-collection.js";
 import { downloadAttachments, attachmentUrl } from "./attachment-download.js";
 import { createApiSession } from "./api-session.js";
+import {
+  initRewritePrep,
+  resetRewritePrep,
+  refreshRewritePrep,
+} from "./rewrite-ui.js";
 
 const apiSession = createApiSession();
 const $ = (id) => document.getElementById(id);
-const stepLinks = [...document.querySelectorAll(".nav-item")];
-let pinnedStep = null;
-let pinnedTimer = null;
-
-function setActiveStep(stepId) {
-  for (const link of stepLinks) {
-    const selected = link.hash === `#${stepId}`;
-    link.classList.toggle("active", selected);
-    if (selected) link.setAttribute("aria-current", "step");
-    else link.removeAttribute("aria-current");
-  }
-}
-
-function updateStepNavigation() {
-  if (pinnedStep) {
-    setActiveStep(pinnedStep);
-    return;
-  }
-  const sections = ["collect", "materials", "organize", "save"];
-  let current = "collect";
-  for (const id of sections) {
-    const el = id === "collect" ? $("import") || $(id) : $(id);
-    if (el && el.getBoundingClientRect().top <= innerHeight * 0.4) current = id;
-  }
-  if (scrollY + innerHeight >= document.documentElement.scrollHeight - 8)
-    current = "save";
-  setActiveStep(current);
-}
-
-for (const link of stepLinks) {
-  link.addEventListener("click", () => {
-    const target = link.hash.replace("#", "");
-    if (!target) return;
-    pinnedStep = target;
-    setActiveStep(target);
-    clearTimeout(pinnedTimer);
-    pinnedTimer = setTimeout(() => {
-      pinnedStep = null;
-    }, 900);
-  });
-}
-
-let navigationFrame = null;
-window.addEventListener(
-  "scroll",
-  () => {
-    if (navigationFrame !== null) return;
-    navigationFrame = requestAnimationFrame(() => {
-      navigationFrame = null;
-      updateStepNavigation();
-    });
-  },
-  { passive: true },
-);
-
 let table = null,
   project = null,
   assets = [],
@@ -160,6 +110,7 @@ function installProject(next, nextAssets = [], sampleFlag = false) {
   approvedHosts = new Map();
   quickFilter = "all";
   closeDetail(false);
+  resetRewritePrep();
   $("sortOrder").value = "";
   if ($("confirmSave")) $("confirmSave").checked = true;
   $("sectionFilter").replaceChildren(node("option", "📂 모든 섹션(모둠)"));
@@ -239,6 +190,10 @@ function resetProject() {
   text("importNote", "");
   text("resultCount", "");
   closeDetail(false);
+  resetRewritePrep();
+  $("zipPreview").open = false;
+  $("showAuthor").checked = true;
+  $("showDate").checked = true;
   $("printDoc").replaceChildren();
   $("sortOrder").value = "";
   $("encoding").value = "auto";
@@ -305,6 +260,7 @@ function setRemoteBusy(value) {
     "typeFilter",
     "sortOrder",
     "printDocBtn",
+    "rewriteBuild",
   ])
     if ($(id)) $(id).disabled = value;
   $("importButton").disabled = value || !table;
@@ -324,6 +280,7 @@ function setRemoteBusy(value) {
     }
   }
   $("sheet").disabled = value || !table || table.sheets.length < 2;
+  refreshRewritePrep();
 }
 
 async function importApi() {
@@ -1244,7 +1201,41 @@ function render() {
     "organized",
     new TextDecoder().decode(docs.get("02_줄글정리/전체_글모음.txt")),
   );
+  if ($("zipPreview").open) renderZipPreview(docs);
+  refreshRewritePrep();
 }
+
+// 저장 전에 ZIP·폴더에 들어갈 파일을 보여 준다. 실제 저장과 같은 함수로 목록을 만든다.
+function renderZipPreview(docs) {
+  if (!project) return;
+  const files = docs || documents(project, assets, options());
+  finalize(project, assets, files, [], "zip");
+  const folders = new Map();
+  let bytes = 0;
+  for (const [path, b] of files) {
+    const top = path.split("/")[0];
+    folders.set(top, (folders.get(top) || 0) + 1);
+    bytes += b.length;
+  }
+  text(
+    "zipPreviewSummary",
+    `체크한 게시물 기준 · 파일 ${files.size}개 · 약 ${formatBytes(bytes)} (압축 전). 저장 전 예상 목록이며 실제 저장 결과는 저장 후 안내와 manifest에서 확인하세요.`,
+  );
+  $("zipPreviewFolders").replaceChildren(
+    ...[...folders]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([name, count]) => node("li", `${name} · 파일 ${count}개`)),
+  );
+  const paths = [...files.keys()].sort();
+  text(
+    "zipPreviewList",
+    paths.slice(0, 300).join("\n") +
+      (paths.length > 300 ? `\n… 외 ${paths.length - 300}개` : ""),
+  );
+}
+$("zipPreview").addEventListener("toggle", () => {
+  if ($("zipPreview").open) renderZipPreview();
+});
 
 function getSafeImageMime(pathStr) {
   const lower = String(pathStr || "").toLowerCase();
@@ -1375,7 +1366,22 @@ function renderDetail() {
         img.className = "attach-thumb";
         img.src = blobUrl;
         img.alt = `${matchedAsset.name || a.reference} 미리보기`;
-        d.append(img);
+        // 썸네일을 누르면 같은 로컬 이미지를 크게 본다. 원격 이미지는 불러오지 않는다.
+        const zoom = node("button");
+        zoom.type = "button";
+        zoom.className = "attach-thumb-btn";
+        zoom.setAttribute(
+          "aria-label",
+          `${matchedAsset.name || a.reference} 크게 보기`,
+        );
+        zoom.onclick = () => {
+          $("imageDialogImg").src = blobUrl;
+          $("imageDialogImg").alt = img.alt;
+          text("imageDialogName", matchedAsset.name || a.reference);
+          $("imageDialog").showModal();
+        };
+        zoom.append(img);
+        d.append(zoom);
       }
     }
 
@@ -1612,4 +1618,14 @@ window.addEventListener("beforeunload", (e) => {
     e.preventDefault();
     e.returnValue = "";
   }
+});
+
+$("imageDialog").addEventListener("close", () => {
+  $("imageDialogImg").removeAttribute("src");
+});
+
+initRewritePrep({
+  getProject: () => project,
+  isBusy: () => busy,
+  exportName: () => $("exportName").value.trim(),
 });

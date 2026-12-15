@@ -60,13 +60,6 @@
           <span id="modeBadge" class="badge" hidden>로컬 가져오기</span>
         </div>
 
-        <nav class="step-wizard" aria-label="정리 단계" hidden>
-          <a class="nav-item active" href="#collect" aria-current="step"><small>1</small><span>자료 가져오기</span></a>
-          <a class="nav-item" href="#materials"><small>2</small><span>확인 · 첨부 연결</span></a>
-          <a class="nav-item" href="#organize"><small>3</small><span>글 정리 비교</span></a>
-          <a class="nav-item" href="#save"><small>4</small><span>저장하기</span></a>
-        </nav>
-
         <div class="utility-key">
           <button type="button" id="resetProjectBtn" class="reset-btn" hidden>🔄 처음으로 (리셋)</button>
           <button id="installApp" type="button" class="install-button"><span class="install-wide">앱 </span>설치</button>
@@ -120,7 +113,7 @@
                 </div>
                 <div class="upload-step-body">
                   <strong>패들렛 게시물 파일 올리기</strong>
-                  <p>내보낸 엑셀(<code>.xlsx</code>) 또는 CSV(<code>.csv</code>) 파일을 끌어다 놓거나 아래 버튼을 눌러 선택하세요. 선택 즉시 자동 정리됩니다.</p>
+                  <p>내보낸 엑셀(<code>.xlsx</code>) 또는 CSV(<code>.csv</code>) 파일을 끌어다 놓거나 아래 버튼을 눌러 선택하세요. 선택 즉시 자동 정리됩니다. 이 앱이 저장한 <code>원문데이터.json</code>도 다시 열 수 있습니다.</p>
                 </div>
               </div>
               <div class="upload-card-action">
@@ -241,10 +234,27 @@
             </div>
           </div>
 
+          <div class="doc-options" role="group" aria-label="문서에 표시할 정보">
+            <span class="doc-options-label">저장·복사·인쇄 문서에 표시</span>
+            <label class="check-pill"><input id="showAuthor" type="checkbox" checked /> 작성자</label>
+            <label class="check-pill"><input id="showDate" type="checkbox" checked /> 작성일</label>
+          </div>
+
           <p id="importNote" class="import-note" aria-live="polite"></p>
 
           <!-- 저장 완료 안내 메시지 -->
           <pre id="saveResult" class="status-callout save-result-box" aria-live="polite"></pre>
+
+          <!-- 저장 전에 ZIP 구성을 확인하는 접이식 목록 -->
+          <details id="zipPreview" class="compact-details zip-preview-details">
+            <summary>
+              <span>📦 저장하면 ZIP·폴더에 들어갈 파일 미리 보기</span>
+              <span class="summary-chevron" aria-hidden="true">펼치기 ▾</span>
+            </summary>
+            <p id="zipPreviewSummary" class="muted"></p>
+            <ul id="zipPreviewFolders" class="zip-preview-folders"></ul>
+            <pre id="zipPreviewList" class="zip-preview-list" tabindex="0" aria-label="포함될 파일 경로 목록"></pre>
+          </details>
 
           <!-- 호환성 및 폴더 직접 저장 옵션 (접이식) -->
           <details class="compact-details folder-save-details">
@@ -360,16 +370,12 @@
         <!-- 전체 글 모아보기 비교는 필요할 때만 펼쳐보는 하단 접이식 메뉴로 정리 -->
         <details class="card advanced-organize-drawer">
           <summary>
-            <span>📄 모든 게시물 한꺼번에 모아보기 · 작성자/작성일 표시 설정</span>
+            <span>📄 모든 게시물 한꺼번에 모아보기 (원문 · 정리본 비교)</span>
             <span class="summary-chevron" aria-hidden="true">펼치기 ▾</span>
           </summary>
           <section id="organize" class="organize-section-inner">
             <div class="section-header-bar">
               <p class="muted">체크한 모든 게시물을 하나의 문서로 합친 결과입니다.</p>
-              <div class="organize-options">
-                <label class="check-pill"><input id="showAuthor" type="checkbox" checked /> 작성자 표시</label>
-                <label class="check-pill"><input id="showDate" type="checkbox" checked /> 작성일 표시</label>
-              </div>
             </div>
             <div class="grid compare-grid">
               <div class="compare-box">
@@ -391,6 +397,46 @@
         </details>
       </div>
 
+      <!-- 재창작 준비(T-03): 필요할 때만 펼치는 하단 접이식 메뉴. 결과 화면에서만 보인다. -->
+      <details id="rewritePrep" class="card advanced-organize-drawer rewrite-drawer">
+        <summary>
+          <span>✍️ 재창작 준비 · 핵심 문장 발췌, 주제 태그, 개인정보 검토, 지시문 묶음</span>
+          <span class="summary-chevron" aria-hidden="true">펼치기 ▾</span>
+        </summary>
+        <section class="organize-section-inner">
+          <p class="muted">보고서·발표 대본 같은 글을 다른 도구에서 다시 쓸 때 넘겨줄 자료 묶음을 만듭니다. 이 앱은 글을 대신 써 주지 않으며, 발췌와 태그는 낱말 규칙으로 고른 후보일 뿐 내용을 이해한 요약이 아닙니다. 묶음에는 직접 ‘검토 완료’로 표시한 글의 텍스트만 들어가고 원본 첨부·작성자·원문 링크는 들어가지 않습니다.</p>
+
+          <div class="rewrite-settings">
+            <label for="rewritePurpose">만들 결과물<select id="rewritePurpose"></select></label>
+            <label for="rewriteLength">분량<select id="rewriteLength"></select></label>
+            <label for="rewriteTone">문체<select id="rewriteTone"></select></label>
+            <label for="rewriteAudience">독자<input id="rewriteAudience" type="text" maxlength="80" placeholder="예: 동료 교사, 학부모" /></label>
+            <label for="rewriteQuote">원문 인용 범위<select id="rewriteQuote"></select></label>
+            <label for="rewriteUnknown">확인되지 않은 정보<select id="rewriteUnknown"></select></label>
+          </div>
+          <div class="rewrite-settings wide">
+            <label for="rewriteKeywords">발췌에 쓸 키워드 (쉼표로 구분 · 선택)<input id="rewriteKeywords" type="text" placeholder="예: 분리배출, 참여" /></label>
+            <label for="rewriteNames">가릴 이름 목록 (쉼표·줄바꿈으로 구분 · 이 탭 메모리에만 두고 묶음에 넣지 않음)<textarea id="rewriteNames" rows="2" autocomplete="off" placeholder="예: 김하늘, 이바다"></textarea></label>
+            <label for="rewriteTagDictionary">주제 태그 사전 (한 줄에 ‘태그: 키워드, 키워드’ · 직접 고칠 수 있음)<textarea id="rewriteTagDictionary" rows="5"></textarea></label>
+          </div>
+
+          <div class="action-row">
+            <button id="rewriteBuild" class="primary-btn sm-btn" type="button">검토 목록 만들기 (저장할 게시물 기준)</button>
+          </div>
+          <p id="rewriteStatus" class="status-banner" aria-live="polite"></p>
+          <div id="rewriteList" class="rewrite-list"></div>
+
+          <div class="rewrite-finish">
+            <p id="rewriteSummary" class="muted" aria-live="polite"></p>
+            <label class="confirm-check">
+              <input id="rewriteMaskConfirm" type="checkbox" />
+              <span>묶음에 넣을 글의 개인정보 가리기를 직접 검토했습니다. (자동 탐지는 일부 형식만 찾습니다)</span>
+            </label>
+            <button id="rewriteDownload" class="primary-btn sm-btn" type="button" disabled>재창작 묶음 ZIP 다운로드</button>
+          </div>
+        </section>
+      </details>
+
       <footer>
         <div class="footer-inner">
           <span>모든 자료는 서버로 전송되지 않으며 현재 브라우저 탭에서만 안전하게 처리됩니다.</span>
@@ -405,6 +451,11 @@
     <!-- 인쇄·PDF 저장 전용 문서. 화면에서는 숨기고 인쇄할 때만 보인다. -->
     <div id="printDoc" class="print-doc" aria-hidden="true"></div>
 
+    <dialog id="imageDialog" class="install-dialog image-dialog" aria-label="첨부 이미지 크게 보기">
+      <img id="imageDialogImg" alt="" />
+      <p id="imageDialogName" class="install-sub"></p>
+      <form method="dialog"><button class="install-close">닫기</button></form>
+    </dialog>
     <dialog id="qrDialog" class="install-dialog qr-dialog" aria-labelledby="qrTitle">
       <h2 id="qrTitle">📱 카메라로 찍어서 들어와요</h2>
       <p class="install-sub">엽쌤의 패들렛 정리함</p>
