@@ -995,6 +995,37 @@ p:empty {
   color: var(--text-muted);
 }
 
+.attach-add-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+
+.attach-add-bar button {
+  width: auto;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.attach-add-status {
+  margin: 0;
+  flex: 1;
+  min-width: 200px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.attach-add-status:empty {
+  display: none;
+}
+
+.unlink-btn {
+  width: auto;
+  margin: 0 0 4px;
+}
+
 .unlinked-bar {
   margin: 0 0 12px;
   padding: 10px 14px;
@@ -1194,6 +1225,12 @@ p:empty {
 }
 
 .view-pill {
+  width: auto;
+  margin: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
   padding: 5px 11px;
   border-radius: 7px;
   font-size: 12.5px;
@@ -1532,12 +1569,34 @@ footer .copyright {
   .brand-text small {
     display: none;
   }
+  /* 아주 좁은 화면(360px)에서는 버튼을 밀어내지 않도록 앱 이름이 줄어들 수 있게 한다 */
+  .brand-group,
+  .brand,
+  .brand-text {
+    min-width: 0;
+  }
+  .brand {
+    gap: 10px;
+  }
+  .utility-key {
+    flex-shrink: 0;
+    gap: 6px;
+  }
   .brand-text strong {
     font-size: 16.5px;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .install-wide {
     display: none;
+  }
+  /* 결과 화면 배너에 같은 버튼이 있으므로 좁은 화면의 상단바에서는 숨겨 가로 넘침을 막는다 */
+  .topbar .reset-btn {
+    display: none;
+  }
+  .attach-add-bar button {
+    width: 100%;
   }
   .install-button,
   .reset-btn {

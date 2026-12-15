@@ -313,19 +313,7 @@ export function normalize(table, sheetIndex, mapping, assets) {
         hash: null,
         integrity: "not-checked",
       };
-      let candidates = assets.filter(
-        (f) => f.path.normalize("NFC") === ref.normalize("NFC"),
-      );
-      if (!candidates.length) {
-        let name = ref.split("/").at(-1);
-        try {
-          name = decodeURIComponent(new URL(ref).pathname.split("/").at(-1));
-        } catch {}
-        candidates = assets.filter(
-          (f) =>
-            f.path.split("/").at(-1).normalize("NFC") === name.normalize("NFC"),
-        );
-      }
+      const candidates = findCandidates(ref, assets);
       if (candidates.length === 1) {
         a.assetId = candidates[0].id;
         a.match = {
@@ -365,4 +353,49 @@ export function normalize(table, sheetIndex, mapping, assets) {
     posts,
     attachments,
   };
+}
+
+// 참조 문자열과 정확 경로 또는 유일한 파일명이 같은 확보 파일 후보를 찾는다.
+export function findCandidates(ref, assets) {
+  const exact = assets.filter(
+    (f) => f.path.normalize("NFC") === String(ref).normalize("NFC"),
+  );
+  if (exact.length) return exact;
+  let name = String(ref).split("/").at(-1);
+  try {
+    name = decodeURIComponent(new URL(ref).pathname.split("/").at(-1));
+  } catch {}
+  return assets.filter(
+    (f) => f.path.split("/").at(-1).normalize("NFC") === name.normalize("NFC"),
+  );
+}
+
+// 나중에 추가된 파일로 아직 연결되지 않은 첨부만 다시 대조한다.
+// 이미 연결된 항목·사용자가 직접 해제한 항목·외부 링크는 건드리지 않는다.
+export function relinkUnresolved(project, assets) {
+  let linked = 0,
+    ambiguous = 0;
+  for (const a of project.attachments) {
+    if (a.assetId || a.status === "linked_only") continue;
+    if (a.match?.status === "user_unlinked") continue;
+    const candidates = findCandidates(a.reference, assets);
+    if (candidates.length === 1) {
+      a.assetId = candidates[0].id;
+      a.match = {
+        status: "exact",
+        evidence: "유일한 정확 경로 또는 원본 파일명 (추가 파일 대조)",
+      };
+      a.status = "discovered";
+      a.bytesReceived = candidates[0].bytes.length;
+      a.failure = null;
+      linked++;
+    } else if (candidates.length > 1) {
+      a.match = {
+        status: "ambiguous",
+        evidence: "동일 이름 후보 " + candidates.length + "개",
+      };
+      ambiguous++;
+    }
+  }
+  return { linked, ambiguous };
 }

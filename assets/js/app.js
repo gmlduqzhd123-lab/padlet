@@ -1,5 +1,10 @@
 import { startWorker, localTask, cancelLocal } from "./worker-client.js";
-import { fields, suggest, normalize } from "./local-import.js";
+import {
+  fields,
+  suggest,
+  normalize,
+  relinkUnresolved,
+} from "./local-import.js";
 import { parseBoardUrl, readBoard, readAttachment } from "./padlet-api.js";
 import {
   summary,
@@ -81,7 +86,8 @@ let table = null,
   detailViewMode = "organized",
   autoImportTimer = null,
   isSampleMode = false,
-  detailBlobUrls = [];
+  detailBlobUrls = [],
+  visiblePostIds = [];
 let remoteUrls = new Map(),
   approvedHosts = new Map();
 
@@ -162,12 +168,28 @@ function installProject(next, nextAssets = [], sampleFlag = false) {
   $("search").value = "";
   $("typeFilter").value = "";
   text("saveResult", "");
+  text("attachAddStatus", "");
   showResultView();
   render();
 }
 
+function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
 function resetProject() {
   if (busy) return;
+  // 실제 자료는 선택·수동 연결 작업이 사라지므로 한 번 확인한다. 예시 체험은 바로 초기화한다.
+  if (
+    project &&
+    !isSampleMode &&
+    !window.confirm(
+      "지금 화면의 자료와 선택·첨부 연결 작업이 모두 지워집니다.\n저장하지 않은 내용은 되돌릴 수 없습니다. 처음으로 돌아갈까요?",
+    )
+  )
+    return;
   clearTimeout(autoImportTimer);
   clearDetailBlobs();
   table = null;
@@ -209,6 +231,7 @@ function resetProject() {
   text("original", "");
   text("organized", "");
   text("saveResult", "");
+  text("attachAddStatus", "");
   $("sectionFilter").replaceChildren(node("option", "📂 모든 섹션(모둠)"));
   $("sectionFilter").firstChild.value = "";
   $("search").value = "";
@@ -220,9 +243,10 @@ if ($("resetProjectBtn")) $("resetProjectBtn").onclick = resetProject;
 if ($("resetWorkspaceBtn")) $("resetWorkspaceBtn").onclick = resetProject;
 if ($("brandHomeLink")) {
   $("brandHomeLink").addEventListener("click", (e) => {
+    // 로고는 자료를 지우지 않는다. 결과 화면에서는 맨 위로만 이동한다.
     if (project) {
       e.preventDefault();
-      resetProject();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   });
 }
@@ -276,7 +300,7 @@ function setRemoteBusy(value) {
   if (value) $("saveFolder").disabled = true;
   $("dataFile").disabled = value;
   for (const control of document.querySelectorAll(
-    "#posts input, #posts button, #detail input, #detail select, #mapping select, #sheet, #encoding, #showAuthor, #showDate, #confirmSave",
+    "#posts input, #posts button, #detail input, #detail select, #detail button, #mapping select, #sheet, #encoding, #showAuthor, #showDate, #confirmSave",
   )) {
     if (value) {
       if (control.dataset.wasDisabled === undefined)
@@ -524,21 +548,21 @@ $("clearKey").onclick = () => {
   );
 };
 
-$("addLocalAssets").onclick = async () => {
+async function addLocalAssets() {
   if (busy) return;
   if (!project) {
-    text("saveResult", "먼저 게시물을 가져오세요.");
+    text("attachAddStatus", "먼저 게시물을 가져오세요.");
     return;
   }
-  if (!$("supplementalFiles").files.length) {
-    text("saveResult", "추가할 첨부파일을 먼저 선택하세요.");
+  const picked = [...$("supplementalFiles").files];
+  if (!picked.length) {
+    // 파일이 아직 없으면 버튼 한 번으로 파일 선택 창을 연다.
+    $("supplementalFiles").click();
     return;
   }
   setRemoteBusy(true);
   try {
-    const added = await localTask("readAssets", [
-      ...$("supplementalFiles").files,
-    ]);
+    const added = await localTask("readAssets", picked);
     if (
       assets.reduce((n, f) => n + f.bytes.length, 0) +
         added.reduce((n, f) => n + f.bytes.length, 0) >
@@ -550,16 +574,33 @@ $("addLocalAssets").onclick = async () => {
       assets.push(file);
     }
     $("confirmSave").checked = true;
+    // 내보내기 파일 기준 자료만 파일명으로 다시 대조한다. API 응답의 원본 미확인 후보는 수동 연결로 남긴다.
+    const result =
+      project.sourceMode === "local"
+        ? relinkUnresolved(project, assets)
+        : { linked: 0, ambiguous: 0 };
     render();
+    const left = summary(project, assets).unresolved;
     text(
-      "saveResult",
-      `✅ 첨부파일 ${added.length}개가 추가되었습니다. 오른쪽 상세 화면에서 파일을 연결해 주세요.`,
+      "attachAddStatus",
+      `첨부파일 ${added.length}개 추가 · 자동 연결 ${result.linked}개` +
+        (result.ambiguous
+          ? ` · 같은 이름이 여러 개라 직접 골라야 하는 첨부 ${result.ambiguous}개`
+          : "") +
+        (left
+          ? ` · 아직 미연결 ${left}개 (‘미연결 첨부’ 카드를 눌러 글에서 직접 연결하세요)`
+          : " · 미연결 첨부 없음"),
     );
   } catch (error) {
-    text("saveResult", error.message || String(error));
+    text("attachAddStatus", error.message || String(error));
   } finally {
+    $("supplementalFiles").value = "";
     setRemoteBusy(false);
   }
+}
+$("addLocalAssets").onclick = addLocalAssets;
+$("supplementalFiles").onchange = () => {
+  if ($("supplementalFiles").files.length) addLocalAssets();
 };
 
 $("cancel").onclick = () => controller?.abort();
@@ -668,7 +709,7 @@ $("attachments").onchange = () => {
   } else if (count) {
     text(
       "importStatus",
-      `📎 첨부파일 ${count}개가 선택되었습니다. 이제 왼쪽 'STEP 1 · 필수'에서 게시물 파일을 선택하세요!`,
+      `📎 첨부파일 ${count}개가 선택되었습니다. 이제 ‘패들렛 게시물 파일 올리기’에서 게시물 파일을 선택하세요.`,
     );
   }
 };
@@ -1007,6 +1048,7 @@ function render() {
   );
 
   $("posts").replaceChildren();
+  visiblePostIds = [];
   const q = $("search").value.toLowerCase(),
     section = $("sectionFilter").value,
     type = $("typeFilter").value;
@@ -1034,8 +1076,10 @@ function render() {
     )
       continue;
 
+    visiblePostIds.push(p.id);
     const card = node("div");
     card.className = "post" + (p.id === active ? " active" : "");
+    card.dataset.postId = p.id;
     card.dataset.status = hasUnresolved
       ? "unresolved"
       : refs.length
@@ -1049,6 +1093,11 @@ function render() {
     c.onchange = () => {
       p.selected = c.checked;
       render();
+      // 목록을 다시 그려도 키보드 포커스를 같은 글의 체크박스에 돌려준다.
+      [...$("posts").children]
+        .find((item) => item.dataset.postId === p.id)
+        ?.querySelector("input")
+        ?.focus();
     };
     const authorTag = p.authorOriginal ? ` · ✍️ ${p.authorOriginal}` : "";
     label.append(c, document.createTextNode(` 저장에 포함${authorTag}`));
@@ -1085,6 +1134,15 @@ function render() {
         "조건에 맞는 게시물이 없습니다. 검색이나 필터를 변경하세요.",
       ),
     );
+  const filtered = visiblePostIds.length !== project.posts.length;
+  text(
+    "selectAll",
+    filtered ? `보이는 ${visiblePostIds.length}개 선택` : "전체 선택",
+  );
+  text(
+    "selectNone",
+    filtered ? `보이는 ${visiblePostIds.length}개 해제` : "전체 해제",
+  );
   renderDetail();
   const selected = project.posts.filter((x) => x.selected);
   text(
@@ -1131,29 +1189,30 @@ function renderDetail() {
 
   const viewSwitch = node("div");
   viewSwitch.className = "detail-view-switch";
-  const tabOrg = node("span", "✨ 깔끔한 정리본");
+  const tabOrg = node("button", "✨ 깔끔한 정리본");
+  tabOrg.type = "button";
   tabOrg.className =
     "view-pill" + (detailViewMode === "organized" ? " active" : "");
-  tabOrg.setAttribute("role", "button");
-  tabOrg.tabIndex = 0;
-  const tabOrig = node("span", "📄 원문 그대로");
+  tabOrg.dataset.view = "organized";
+  tabOrg.setAttribute("aria-pressed", String(detailViewMode === "organized"));
+  const tabOrig = node("button", "📄 원문 그대로");
+  tabOrig.type = "button";
   tabOrig.className =
     "view-pill" + (detailViewMode === "original" ? " active" : "");
-  tabOrig.setAttribute("role", "button");
-  tabOrig.tabIndex = 0;
-  const copyBtn = node("span", "📋 이 글 복사");
+  tabOrig.dataset.view = "original";
+  tabOrig.setAttribute("aria-pressed", String(detailViewMode === "original"));
+  const copyBtn = node("button", "📋 이 글 복사");
+  copyBtn.type = "button";
   copyBtn.className = "view-pill copy-pill";
-  copyBtn.setAttribute("role", "button");
-  copyBtn.tabIndex = 0;
 
-  tabOrg.onclick = () => {
-    detailViewMode = "organized";
+  const switchView = (mode) => {
+    detailViewMode = mode;
     renderDetail();
+    // 다시 그린 뒤에도 방금 누른 보기 버튼에 포커스를 유지한다.
+    $("detail").querySelector(`.view-pill[data-view="${mode}"]`)?.focus();
   };
-  tabOrig.onclick = () => {
-    detailViewMode = "original";
-    renderDetail();
-  };
+  tabOrg.onclick = () => switchView("organized");
+  tabOrig.onclick = () => switchView("original");
   copyBtn.onclick = () => {
     copyTextWithFeedback(bodyText, copyBtn, "📋 이 글 복사");
   };
@@ -1229,14 +1288,34 @@ function renderDetail() {
         : `⚠️ 파일 확인 필요: ${a.reference} (아래에서 연결할 파일을 선택하세요)`;
     d.append(node("p", statusLabel));
 
+    if (a.assetId) {
+      const unlink = node("button", "연결 해제 · 다른 파일로 바꾸기");
+      unlink.type = "button";
+      unlink.className = "secondary sm-btn unlink-btn";
+      unlink.setAttribute("aria-label", `${a.reference} 연결 해제`);
+      unlink.onclick = () => {
+        // 파일 자체는 지우지 않는다. 미연결 파일 목록에 남아 다시 고를 수 있다.
+        a.assetId = null;
+        a.match = { status: "user_unlinked", evidence: "사용자 연결 해제" };
+        a.bytesReceived = 0;
+        a.status = "manual_required";
+        render();
+        $("detail")
+          .querySelector(`select[data-attachment-id="${a.id}"]`)
+          ?.focus();
+      };
+      d.append(unlink);
+    }
+
     if (!a.assetId && assets.length > 0 && a.status !== "linked_only") {
       const select = node("select");
       select.setAttribute("aria-label", a.id + " 파일 수동 연결");
+      select.dataset.attachmentId = a.id;
       const none = node("option", "연결할 첨부파일 직접 선택...");
       none.value = "";
       select.append(none);
       for (const f of assets) {
-        const o = node("option", `${f.path} (${f.bytes.length} B)`);
+        const o = node("option", `${f.path} (${formatBytes(f.bytes.length)})`);
         o.value = f.id;
         select.append(o);
       }
@@ -1273,7 +1352,11 @@ for (const [id, selected] of [
   ["selectNone", false],
 ])
   $(id).onclick = () => {
-    project?.posts.forEach((p) => (p.selected = selected));
+    // 검색·필터 중에는 화면에 보이는 글만 바꾼다. 숨겨진 글의 선택은 유지한다.
+    const visible = new Set(visiblePostIds);
+    project?.posts.forEach((p) => {
+      if (visible.has(p.id)) p.selected = selected;
+    });
     render();
   };
 

@@ -116,7 +116,7 @@
                       <line x1="9" y1="15" x2="15" y2="15"></line>
                     </svg>
                   </div>
-                  <span class="upload-step-badge">STEP 1 · 필수</span>
+                  <span class="upload-step-badge">필수</span>
                 </div>
                 <div class="upload-step-body">
                   <strong>패들렛 게시물 파일 올리기</strong>
@@ -144,11 +144,11 @@
                       <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
                     </svg>
                   </div>
-                  <span class="upload-step-badge optional">STEP 2 · 선택</span>
+                  <span class="upload-step-badge optional">선택 · 나중에도 추가 가능</span>
                 </div>
                 <div class="upload-step-body">
                   <strong>첨부파일 함께 올리기</strong>
-                  <p>사진·문서 첨부파일(ZIP 또는 개별 파일)이 있을 때만 추가하세요. 글만 정리할 땐 비워두셔도 됩니다.</p>
+                  <p>사진·문서 첨부파일(ZIP 또는 개별 파일)이 있으면 게시물 파일보다 <b>먼저</b> 올려 주세요. 게시물 파일을 고르면 바로 정리가 시작됩니다. 깜빡했다면 정리 후 결과 화면에서도 추가할 수 있습니다.</p>
                 </div>
               </div>
               <div class="upload-card-action">
@@ -245,7 +245,7 @@
           <!-- 호환성 및 폴더 직접 저장 옵션 (접이식) -->
           <details class="compact-details folder-save-details">
             <summary>
-              <span>📁 ZIP 대신 내 컴퓨터 폴더에 직접 저장하거나 추가 파일을 넣으려면 여세요</span>
+              <span>📁 ZIP 대신 내 컴퓨터 폴더에 직접 저장하려면 여세요</span>
               <span class="summary-chevron" aria-hidden="true">펼치기 ▾</span>
             </summary>
             <div class="folder-save-inner">
@@ -253,12 +253,7 @@
                 <button id="saveFolder" class="secondary sm-btn" type="button">📁 폴더 선택 · 새 작업 폴더에 바로 저장</button>
                 <span id="capability" class="capability-note"></span>
               </div>
-              <div class="attach-local-group">
-                <label for="supplementalFiles" class="tool-badge">📎 빠진 첨부파일 추가</label>
-                <input id="supplementalFiles" type="file" multiple />
-                <button id="addLocalAssets" class="secondary sm-btn" type="button">➕ 추가 연결</button>
-                <button id="downloadRemote" class="secondary sm-btn" type="button" hidden>원격 첨부 확보</button>
-              </div>
+              <button id="downloadRemote" class="secondary sm-btn" type="button" hidden>원격 첨부 확보</button>
               <label class="confirm-check" hidden>
                 <input id="confirmSave" type="checkbox" checked />
                 <span>확인 완료</span>
@@ -296,6 +291,12 @@
           <!-- 기술적 상태줄은 화면에서 숨김 (자동 테스트 호환성 유지) -->
           <p id="stats" class="stats-bar" hidden>내보내기 파일 기준 · 아직 가져온 자료가 없습니다.</p>
           <pre id="coverage" class="status-callout warn-callout" hidden></pre>
+          <!-- 첨부파일은 정리 후에도 바로 추가할 수 있고, 추가하면 파일명으로 자동 연결을 다시 시도한다 -->
+          <div class="attach-add-bar">
+            <button id="addLocalAssets" class="secondary sm-btn" type="button">📎 첨부파일 추가 (ZIP · 개별 파일)</button>
+            <input id="supplementalFiles" class="sr-only" type="file" multiple aria-label="추가할 첨부 ZIP 또는 개별 파일 선택" tabindex="-1" />
+            <p id="attachAddStatus" class="attach-add-status" aria-live="polite"></p>
+          </div>
           <p id="unlinked" class="unlinked-bar muted"></p>
 
           <!-- 검색 및 필터 툴바 -->
