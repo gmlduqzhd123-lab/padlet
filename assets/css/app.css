@@ -760,8 +760,13 @@ button:disabled {
   padding-bottom: 18px;
 }
 
-.compact-details[open] .summary-chevron {
-  transform: rotate(180deg);
+/* 펼침 표시는 글자를 뒤집지 않고 문구와 화살표를 바꾼다. */
+.summary-chevron::after {
+  content: "펼치기 ▾";
+}
+
+details[open] > summary .summary-chevron::after {
+  content: "접기 ▴";
 }
 
 .options-row {

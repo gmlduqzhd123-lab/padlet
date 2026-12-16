@@ -195,6 +195,10 @@ Playwright 위치와 브라우저 채널은 `PLAYWRIGHT_PATH`, `PLAYWRIGHT_CHANN
 - `docs/`의 T-02 보고서와 `T02_*_RESULTS.json`은 과거 기록으로 남겼다.
 - 실제 패들렛 API는 끝내 실계정으로 시험한 적이 없다(AC-19 NOT_RUN인 채로 범위에서 제외).
 
+### 접이식 메뉴 표시 수정 · 2026-12-16
+
+접이식 메뉴를 열면 오른쪽 ‘펼치기 ▾’ 글자가 통째로 180도 돌아가 거꾸로 보이던 오류를 고쳤다. 이제 글자를 돌리지 않고, 닫혀 있을 때는 ‘펼치기 ▾’, 열려 있을 때는 ‘접기 ▴’로 문구가 바뀐다(다섯 군데 모두 같은 방식).
+
 ### 개발 시험 (현재 기준 · 2026-12-16)
 
 모두 가상 자료, 로컬 임시 HTTP 출처, 헤드리스 Chromium이다. 실제 패들렛 내보내기 파일·실제 폴더 승인·실기기 검수가 아니다.
@@ -207,5 +211,5 @@ Playwright 위치와 브라우저 채널은 `PLAYWRIGHT_PATH`, `PLAYWRIGHT_CHANN
 | `node tests/t03.cjs` | 재창작 준비 | 9 PASS |
 | `node tests/extras.cjs` | 작성자 가리기·작성자별 글모음·묶음 폴더 저장(가짜 폴더) | 5 PASS |
 | `node tests/more.cjs` | 4차 개선 전체 | 11 PASS |
-| `node tests/design.cjs` | 건너뛰기 링크·다이얼로그·가로 넘침 | 7 PASS |
+| `node tests/design.cjs` | 건너뛰기 링크·다이얼로그·접이식 표시·가로 넘침 | 8 PASS |
 | `node tests/pages.cjs` | 공개 Pages 연기 시험 | 공개 출처는 이번 변경 배포 전이라 NOT_RUN. `PADLET_PAGES_URL`로 로컬 출처에 돌려 스크립트만 점검(4 PASS) |

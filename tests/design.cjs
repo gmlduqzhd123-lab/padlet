@@ -75,6 +75,21 @@ const server = http.createServer((req, res) => {
     await page.locator("#qrDialog .install-close").click();
     checks.push("install guidance and QR dialogs preserved");
 
+    // 접이식 메뉴의 ‘펼치기’ 표시는 열렸을 때 글자가 뒤집히지 않고 ‘접기’로 바뀐다.
+    const chevron = () =>
+      page.locator("#importOptions .summary-chevron").evaluate((n) => ({
+        label: getComputedStyle(n, "::after").content,
+        transform: getComputedStyle(n).transform,
+      }));
+    assert.match((await chevron()).label, /펼치기/);
+    await page.locator("#importOptions > summary").click();
+    const opened = await chevron();
+    assert.match(opened.label, /접기/);
+    assert.equal(opened.transform, "none");
+    await page.locator("#importOptions > summary").click();
+    assert.match((await chevron()).label, /펼치기/);
+    checks.push("fold indicator reads 펼치기/접기 upright, never rotated");
+
     // 링크/API 카드는 삭제되어 없고, 드롭 영역은 키보드로 닿을 수 있다.
     assert.equal(await page.locator("#collect, #apiKey").count(), 0);
     assert(await page.locator("#resultScreen").isHidden());
