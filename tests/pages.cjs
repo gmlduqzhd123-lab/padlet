@@ -4,7 +4,12 @@
 const fs = require("fs");
 const path = require("path");
 const assert = require("assert");
-const { chromium, launchOptions, asciiCopy } = require("./helpers.cjs");
+const {
+  chromium,
+  launchOptions,
+  asciiCopy,
+  openDrawer,
+} = require("./helpers.cjs");
 const fflate = require("../assets/vendor/fflate-0.8.2.js");
 const target =
   process.env.PADLET_PAGES_URL || "https://gmlduqzhd123-lab.github.io/padlet/";
@@ -23,7 +28,18 @@ const target =
     };
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("requestfailed", (r) => failed.push(r.url()));
-    page.on("request", (r) => requests.push(r.url()));
+    // 파일 읽기 Worker는 처음 파일을 읽을 때 같은 출처의 자기 스크립트(assets/js, assets/vendor)를 GET으로 불러온다.
+    // 이것은 앱 자산이지 자료 요청이 아니므로 세지 않는다. 그 밖의 요청은 모두 센다.
+    page.on("request", (r) => {
+      const u = new URL(r.url());
+      if (
+        r.method() === "GET" &&
+        u.origin === new URL(page.url()).origin &&
+        /\/assets\/(js|vendor)\//.test(u.pathname)
+      )
+        return;
+      requests.push(r.url());
+    });
     page.on("dialog", (dialog) => dialog.accept());
     const response = await page.goto(target);
     assert.equal(response.status(), 200);
@@ -39,7 +55,7 @@ const target =
     const initialRequests = requests.length;
     for (const name of ["가상100.csv", "가상100.xlsx"]) {
       if (await page.locator("#resultScreen").isVisible())
-        await page.locator("#resetWorkspaceBtn").click();
+        await page.locator(".reset-btn:visible").click();
       await page
         .locator("#attachments")
         .setInputFiles(
@@ -55,6 +71,7 @@ const target =
           !document.body.classList.contains("is-busy"),
       );
       assert.equal(await page.locator(".post").count(), 100);
+      await openDrawer(page);
       assert.match(
         await page.locator("#original").textContent(),
         /숫자 123 유지/,

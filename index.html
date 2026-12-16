@@ -33,14 +33,14 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="패들렛 정리함" />
     <link rel="stylesheet" href="./assets/css/app.css" />
-    <script defer src="./assets/vendor/xlsx-0.20.3.min.js"></script>
+    <!-- 엑셀 라이브러리(xlsx)는 파일을 읽는 Worker에서만 불러온다. -->
     <script defer src="./assets/vendor/fflate-0.8.2.js"></script>
     <script type="module" src="./assets/js/app.js"></script>
     <script type="module" src="./assets/js/app-install.js"></script>
     <script type="module" src="./assets/js/app-qr.js"></script>
   </head>
   <body>
-    <a class="skip-link" href="#import">자료 가져오기로 건너뛰기</a>
+    <a class="skip-link" id="skipLink" href="#import">자료 가져오기로 건너뛰기</a>
 
     <!-- 심플 상단 헤더: 브랜드 + (결과 화면에서만 보이는 리셋 버튼) + 앱 설치/QR -->
     <header class="topbar">
@@ -161,6 +161,7 @@
               <span>⚙️ 엑셀 시트·열이나 글자 인코딩을 직접 지정해야 할 때만 여세요</span>
               <span class="summary-chevron" aria-hidden="true">펼치기 ▾</span>
             </summary>
+            <div id="importControls">
             <div class="options-row">
               <label for="encoding">CSV 인코딩
                 <select id="encoding">
@@ -177,6 +178,7 @@
             <div class="action-row">
               <button id="importButton" class="primary-btn sm-btn" disabled>열 설정 다시 적용</button>
               <button id="cancelLocal" class="secondary sm-btn" type="button">처리 중지</button>
+            </div>
             </div>
           </details>
         </section>
@@ -216,8 +218,8 @@
           <div class="result-banner-top">
             <div class="result-banner-title">
               <span id="sampleModePill" class="step-pill sample-pill" hidden>✦ 예시 체험 모드</span>
-              <h2 id="resultHeadline">🎉 자료 정리가 완료되었습니다!</h2>
-              <p id="resultSubline">아래에서 정리된 글을 확인하거나, 오른쪽 버튼으로 지금 바로 저장·복사하세요.</p>
+              <h1 id="resultHeadline">🎉 자료 정리가 완료되었습니다!</h1>
+              <p id="resultSubline"></p>
             </div>
 
             <div class="result-quick-controls">
@@ -238,7 +240,9 @@
             <span class="doc-options-label">저장·복사·인쇄 문서에 표시</span>
             <label class="check-pill"><input id="showAuthor" type="checkbox" checked /> 작성자</label>
             <label class="check-pill"><input id="showDate" type="checkbox" checked /> 작성일</label>
+            <label class="check-pill" id="showCommentsPill" hidden><input id="showComments" type="checkbox" /> 댓글</label>
             <label class="check-pill"><input id="anonymizeAuthors" type="checkbox" /> 작성자 이름 가리기 (작성자1, 작성자2…)</label>
+            <button id="openMapping" class="link-btn" type="button" hidden>열 연결·인코딩 고치기</button>
           </div>
           <p id="savePrivacyNote" class="save-privacy-note"></p>
 
@@ -247,10 +251,11 @@
           <!-- 저장 완료 안내 메시지 -->
           <pre id="saveResult" class="status-callout save-result-box" aria-live="polite"></pre>
 
+          <div class="save-extras">
           <!-- 저장 전에 ZIP 구성을 확인하는 접이식 목록 -->
           <details id="zipPreview" class="compact-details zip-preview-details">
             <summary>
-              <span>📦 저장하면 ZIP·폴더에 들어갈 파일 미리 보기</span>
+              <span>📦 저장될 파일 미리 보기</span>
               <span class="summary-chevron" aria-hidden="true">펼치기 ▾</span>
             </summary>
             <p id="zipPreviewSummary" class="muted"></p>
@@ -261,7 +266,7 @@
           <!-- 호환성 및 폴더 직접 저장 옵션 (접이식) -->
           <details class="compact-details folder-save-details">
             <summary>
-              <span>📁 ZIP 대신 내 컴퓨터 폴더에 직접 저장하려면 여세요</span>
+              <span>📁 ZIP 대신 폴더에 직접 저장</span>
               <span class="summary-chevron" aria-hidden="true">펼치기 ▾</span>
             </summary>
             <div class="folder-save-inner">
@@ -272,6 +277,7 @@
               <button id="downloadRemote" class="secondary sm-btn" type="button" hidden>원격 첨부 확보</button>
             </div>
           </details>
+          </div>
         </section>
 
         <!-- 게시물 목록 & 우측 상세 미리보기 통합 카드 -->
@@ -308,8 +314,8 @@
             <button id="addLocalAssets" class="secondary sm-btn" type="button">📎 첨부파일 추가 (ZIP · 개별 파일)</button>
             <input id="supplementalFiles" class="sr-only" type="file" multiple aria-label="추가할 첨부 ZIP 또는 개별 파일 선택" tabindex="-1" />
             <p id="attachAddStatus" class="attach-add-status" aria-live="polite"></p>
+            <p id="unlinked" class="unlinked-bar muted"></p>
           </div>
-          <p id="unlinked" class="unlinked-bar muted"></p>
 
           <!-- 검색 및 필터 툴바 -->
           <div class="filter-toolbar">
@@ -337,7 +343,7 @@
               </select>
             </label>
             <label class="filter-select">
-              <span class="sr-only">목록 정렬</span>
+              <span class="sr-only">목록과 글모음 순서</span>
               <select id="sortOrder">
                 <option value="">↕️ 원본 순서</option>
                 <option value="section">섹션(모둠)별로 묶기</option>
@@ -366,7 +372,7 @@
         </section>
 
         <!-- 전체 글 모아보기 비교는 필요할 때만 펼쳐보는 하단 접이식 메뉴로 정리 -->
-        <details class="card advanced-organize-drawer">
+        <details id="organizeDrawer" class="card advanced-organize-drawer">
           <summary>
             <span>📄 모든 게시물 한꺼번에 모아보기 (원문 · 정리본 비교)</span>
             <span class="summary-chevron" aria-hidden="true">펼치기 ▾</span>
@@ -455,6 +461,13 @@
     <dialog id="imageDialog" class="install-dialog image-dialog" aria-label="첨부 이미지 크게 보기">
       <img id="imageDialogImg" alt="" />
       <p id="imageDialogName" class="install-sub"></p>
+      <form method="dialog"><button class="install-close">닫기</button></form>
+    </dialog>
+    <dialog id="mappingDialog" class="install-dialog mapping-dialog" aria-labelledby="mappingTitle">
+      <h2 id="mappingTitle">열 연결·인코딩 고치기</h2>
+      <p class="install-sub">파일의 어느 열이 제목·본문·작성일·첨부인지 직접 고른 뒤 ‘열 설정 다시 적용’을 누르세요. 다시 적용하면 체크 해제, 수동 첨부 연결, 직접 고친 글이 처음 상태로 돌아갑니다. 올려 둔 첨부파일은 그대로 둡니다.</p>
+      <div id="mappingSlot"></div>
+      <p id="mappingStatus" class="status-banner" aria-live="polite"></p>
       <form method="dialog"><button class="install-close">닫기</button></form>
     </dialog>
     <dialog id="qrDialog" class="install-dialog qr-dialog" aria-labelledby="qrTitle">

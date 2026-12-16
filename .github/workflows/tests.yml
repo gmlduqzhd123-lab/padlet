@@ -1,0 +1,36 @@
+# 개발용 자동 시험. 앱 실행·배포와는 무관하며(Pages는 저장소 파일을 그대로 서비스한다),
+# 가상 자료만 쓰고 실제 패들렛 API나 사용자 자료에는 접근하지 않는다.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  browser-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright (시험 도구, 앱 의존성 아님)
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run regression tests (가상 자료 · 로컬 임시 출처)
+        env:
+          PLAYWRIGHT_PATH: ${{ runner.temp }}/pw/node_modules/playwright
+        # api.cjs(가상 API)는 원격 첨부 확인 화면이 없어 BLOCKED 상태라 여기서 돌리지 않는다.
+        # pages.cjs는 공개 주소를 대상으로 하므로 배포 뒤에 따로 돌린다.
+        run: |
+          for t in run fixes ux2 t03 extras more design; do
+            echo "::group::$t"
+            node tests/$t.cjs
+            echo "::endgroup::"
+          done

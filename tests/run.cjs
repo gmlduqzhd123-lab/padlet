@@ -3,7 +3,12 @@ const fs = require("fs"),
   path = require("path"),
   http = require("http"),
   assert = require("assert");
-const { chromium, launchOptions, asciiCopy } = require("./helpers.cjs");
+const {
+  chromium,
+  launchOptions,
+  asciiCopy,
+  openDrawer,
+} = require("./helpers.cjs");
 const XLSX = require("../assets/vendor/xlsx-0.20.3.min.js"),
   fflate = require("../assets/vendor/fflate-0.8.2.js");
 const root = path.resolve(__dirname, "..");
@@ -42,7 +47,14 @@ const rows = [
 const csv = rows
   .map((r) => r.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(","))
   .join("\r\n");
-fs.writeFileSync(path.join(fixture, "가상100.csv"), "\uFEFF" + csv);
+// 추적 중인 픽스처는 없을 때만 만든다. XLSX·ZIP은 만들 때마다 바이트가 달라져 저장소가 바뀐 것처럼 보이기 때문이다.
+// 내용을 바꿨다면 PADLET_REGEN_FIXTURES=1 로 다시 만든다.
+const writeFixture = (name, data) => {
+  const file = path.join(fixture, name);
+  if (process.env.PADLET_REGEN_FIXTURES === "1" || !fs.existsSync(file))
+    fs.writeFileSync(file, data);
+};
+writeFixture("가상100.csv", "\uFEFF" + csv);
 const ws = XLSX.utils.aoa_to_sheet(rows);
 ws.F2 = { t: "s", v: "원문 보기", l: { Target: rows[1][5] } };
 const wb = XLSX.utils.book_new();
@@ -52,12 +64,12 @@ XLSX.utils.book_append_sheet(
   XLSX.utils.aoa_to_sheet([["댓글"], ["가상 댓글"]]),
   "댓글",
 );
-fs.writeFileSync(
-  path.join(fixture, "가상100.xlsx"),
+writeFixture(
+  "가상100.xlsx",
   XLSX.write(wb, { type: "buffer", bookType: "xlsx" }),
 );
-fs.writeFileSync(
-  path.join(fixture, "가상첨부.zip"),
+writeFixture(
+  "가상첨부.zip",
   fflate.zipSync({
     "첫째.txt": fflate.strToU8("가상 파일 1"),
     "둘째.txt": fflate.strToU8("가상 파일 2"),
@@ -101,7 +113,7 @@ const server = http.createServer((req, res) => {
   // 현재 화면: 첨부를 먼저 고르고 게시물 파일을 고르면 자동으로 정리된다.
   const importFiles = async (dataPath, zipPath, expected) => {
     if (await page.locator("#resultScreen").isVisible())
-      await page.locator("#resetWorkspaceBtn").click();
+      await page.locator(".reset-btn:visible").click();
     await page.locator("#attachments").setInputFiles(asciiCopy(zipPath));
     await page.locator("#dataFile").setInputFiles(asciiCopy(dataPath));
     await page.waitForFunction(
@@ -126,7 +138,18 @@ const server = http.createServer((req, res) => {
     errors.push(e.message);
     console.error("PAGEERROR", e.message);
   });
-  page.on("request", (r) => requests.push(r.url()));
+  // 파일 읽기 Worker는 처음 파일을 읽을 때 같은 출처의 자기 스크립트(assets/js, assets/vendor)를 GET으로 불러온다.
+    // 이것은 앱 자산이지 자료 요청이 아니므로 세지 않는다. 그 밖의 요청은 모두 센다.
+    page.on("request", (r) => {
+      const u = new URL(r.url());
+      if (
+        r.method() === "GET" &&
+        u.origin === new URL(page.url()).origin &&
+        /\/assets\/(js|vendor)\//.test(u.pathname)
+      )
+        return;
+      requests.push(r.url());
+    });
   const results = [];
   const pass = (name) => {
     results.push({ name, status: "PASS" });
@@ -162,6 +185,7 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.locator(".post").count(), 100);
     if (filename.endsWith(".xlsx"))
       assert.equal(await page.locator("#sheet").isDisabled(), false);
+    await openDrawer(page);
     assert.match(
       await page.locator("#original").textContent(),
       /숫자 123 유지/,
@@ -457,13 +481,19 @@ const server = http.createServer((req, res) => {
     ),
   );
   pass("mobile viewport no overflow");
+  // 저장소에 올려 둔 화면 그림(app-*.png)은 PADLET_UPDATE_SCREENSHOTS=1 일 때만 바꾼다.
+  const shot = (name) =>
+    path.join(
+      output,
+      (process.env.PADLET_UPDATE_SCREENSHOTS === "1" ? "app-" : "run-") + name,
+    );
   await page.screenshot({
-    path: path.join(output, "app-mobile.png"),
+    path: shot("mobile.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({
-    path: path.join(output, "app-desktop.png"),
+    path: shot("desktop.png"),
     fullPage: true,
   });
   const largeRows = [

@@ -13,9 +13,8 @@ export function attachmentPath(p, asset, refs) {
 }
 export function summary(p, assets, records = []) {
   const posts = p.posts.filter((x) => x.selected),
-    refs = p.attachments.filter((a) =>
-      posts.some((x) => a.postIds.includes(x.id)),
-    );
+    ids = new Set(posts.map((x) => x.id)),
+    refs = p.attachments.filter((a) => a.postIds.some((id) => ids.has(id)));
   return {
     postsObserved: p.posts.length,
     postsSelected: posts.length,
@@ -50,23 +49,45 @@ export function documents(p, assets, options = {}) {
   const files = new Map(),
     posts = p.posts
       .filter((x) => x.selected)
-      .map((x) =>
-        aliases && x.authorOriginal
-          ? { ...x, authorOriginal: aliases.get(x.authorOriginal) }
-          : x,
-      ),
-    refs = p.attachments.filter((a) =>
-      posts.some((x) => a.postIds.includes(x.id)),
-    ),
+      .map((x) => {
+        const copy = { ...x };
+        if (aliases && x.authorOriginal)
+          copy.authorOriginal = aliases.get(x.authorOriginal);
+        // 댓글은 사용자가 고른 경우에만 어떤 출력물에든 넣는다(기본 제외).
+        if (!options.comments)
+          copy.commentsOriginal = copy.commentsPlain = null;
+        return copy;
+      }),
+    ids = new Set(posts.map((x) => x.id)),
+    refs = p.attachments.filter((a) => a.postIds.some((id) => ids.has(id))),
     used = new Set(refs.map((x) => x.assetId).filter(Boolean));
+  const refsByPost = new Map();
+  for (const a of refs)
+    for (const id of a.postIds) {
+      if (!refsByPost.has(id)) refsByPost.set(id, []);
+      refsByPost.get(id).push(a);
+    }
+  // 읽기용 글모음의 순서. 화면에서 고른 정렬이 있으면 따르고, 없으면 원본 순서다.
+  // 원문데이터.json과 게시물목록.csv는 항상 원본 순서로 둔다.
+  const rank = options.order
+    ? new Map(options.order.map((id, i) => [id, i]))
+    : null;
+  const reading = rank
+    ? [...posts].sort((a, b) => rank.get(a.id) - rank.get(b.id))
+    : posts;
+  const edited = posts.filter((x) => x.organizedEdited).length;
   const add = (path, s) => files.set(path, typeof s === "string" ? utf8(s) : s);
   const section = (x) =>
     p.sections.find((s) => s.id === x.sectionId)?.name || "섹션 없음";
   const meta = (x) =>
-    `[${x.id}] ${x.titleOriginal || "[제목 없음]"}\n섹션: ${section(x)}\n${options.author !== false ? "작성자: " + (x.authorOriginal || "원본에 정보 없음") + "\n" : ""}${options.date !== false ? "작성일: " + (x.createdAtOriginal || "원본에 정보 없음") + "\n" : ""}출처: ${x.sourceUrl || "원본에 정보 없음"}\n원문 위치: ${x.provenance.sourceFile} / ${x.provenance.sheet} / 행 ${x.provenance.row}\n`;
+    `[${x.id}] ${x.titleOriginal || "[제목 없음]"}\n섹션: ${section(x)}\n${options.author !== false ? "작성자: " + (x.authorOriginal || "원본에 정보 없음") + "\n" : ""}${options.date !== false ? "작성일: " + (x.createdAtOriginal || "원본에 정보 없음") + "\n" : ""}출처: ${x.sourceUrl || "원본에 정보 없음"}\n원문 위치: ${x.provenance.sourceFile} / ${x.provenance.sheet} / 행 ${x.provenance.row}\n${x.organizedEdited ? "정리본: 사용자가 직접 고침 (원문은 01_원문 참조)\n" : ""}`;
   const body = (x) =>
-    meta(x) + "\n" + (x.bodyOrganized || "[본문 없음]") + "\n";
-  const all = posts.map(body).join("\n---\n\n");
+    meta(x) +
+    "\n" +
+    (x.bodyOrganized || "[본문 없음]") +
+    "\n" +
+    (x.commentsPlain ? "\n댓글:\n" + x.commentsPlain + "\n" : "");
+  const all = reading.map(body).join("\n---\n\n");
   add(
     "01_원문/원문데이터.json",
     JSON.stringify(
@@ -89,8 +110,7 @@ export function documents(p, assets, options = {}) {
       `02_줄글정리/게시물별/${x.id}_${safeName(x.titleOriginal)}.txt`,
       body(x) +
         "\n첨부 대조:\n" +
-        refs
-          .filter((a) => a.postIds.includes(x.id))
+        (refsByPost.get(x.id) || [])
           .map((a) => a.id + " " + a.reference + " · " + a.match.status)
           .join("\n"),
     );
@@ -98,7 +118,7 @@ export function documents(p, assets, options = {}) {
   add("02_줄글정리/전체_글모음.txt", all);
   add("02_줄글정리/전체_글모음.md", all);
   for (const s of p.sections) {
-    const group = posts.filter((x) => x.sectionId === s.id);
+    const group = reading.filter((x) => x.sectionId === s.id);
     if (group.length)
       add(
         `02_줄글정리/섹션별_글모음/${s.id}_${safeName(s.name)}.md`,
@@ -112,7 +132,9 @@ export function documents(p, assets, options = {}) {
       const index = ["# 작성자별 글모음 목록", ""];
       writers.forEach((name, i) => {
         const id = "W-" + String(i + 1).padStart(3, "0");
-        const group = posts.filter((x) => (x.authorOriginal || "") === name);
+        const group = reading.filter(
+          (x) => (x.authorOriginal || "") === name,
+        );
         const label = name || "원본에 작성자 정보 없음";
         index.push(`- ${id}.md · ${label} · 게시물 ${group.length}개`);
         add(
@@ -226,9 +248,10 @@ export function documents(p, assets, options = {}) {
       )
       .join("\n"),
   );
+  const everLinked = new Set(p.attachments.map((a) => a.assetId));
   for (const f of assets) {
     if (used.has(f.id)) add(attachmentPath(p, f, refs), f.bytes);
-    else if (!p.attachments.some((a) => a.assetId === f.id))
+    else if (!everLinked.has(f.id))
       add(
         "99_미연결파일/" + f.id + "_" + safeName(f.path.split("/").at(-1)),
         f.bytes,
@@ -239,7 +262,16 @@ export function documents(p, assets, options = {}) {
     basis +
       "이며 전체 보드 수집은 미확인입니다. 원문/정리본/첨부/미확보 목록을 구분합니다. ZIP packed는 ZIP 포함 확인이며 디스크 저장 확인이 아닙니다. HTML·SVG·스크립트·실행파일 첨부는 보관만 하며 앱에서 실행하지 않았습니다." +
       (aliases
-        ? "\n작성자 가리기: 모든 문서와 목록의 작성자 칸을 ‘작성자N’으로 바꿔 저장했습니다. 제목·본문·첨부 파일 안에 적힌 이름은 바꾸지 않았으니 공유 전에 직접 확인하세요. 이름 대응표는 저장하지 않았습니다."
+        ? "\n작성자 가리기: 모든 문서와 목록의 작성자 칸을 ‘작성자N’으로 바꿔 저장했습니다. 제목·본문·댓글·첨부 파일 안에 적힌 이름은 바꾸지 않았으니 공유 전에 직접 확인하세요. 이름 대응표는 저장하지 않았습니다."
+        : "") +
+      (options.orderLabel
+        ? `\n글모음 순서: 전체·섹션별·작성자별 글모음은 화면에서 고른 ‘${options.orderLabel}’ 순서입니다. 원문데이터.json과 게시물목록.csv는 원본 순서입니다.`
+        : "") +
+      (edited
+        ? `\n직접 고친 정리본: 게시물 ${edited}건의 정리본은 사용자가 직접 고친 글입니다. 원문은 01_원문에 바뀌지 않은 채 있습니다.`
+        : "") +
+      (options.comments && posts.some((x) => x.commentsPlain)
+        ? "\n댓글: 사용자가 선택해 정리본 글모음과 원문데이터.json에 댓글을 포함했습니다."
         : ""),
   );
   return files;
