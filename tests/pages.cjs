@@ -50,7 +50,7 @@ const target =
     // 이번 판에만 있는 요소로 새 버전이 배포되었는지 확인한다.
     assert.equal(await page.locator("#rewritePrep").count(), 1);
     assert.equal(await page.locator("#encoding").inputValue(), "auto");
-    assert(await page.locator("#collect").isHidden());
+    assert.equal(await page.locator("#collect, #apiKey").count(), 0);
     pass("HTTP 200, current version markers and Worker ready");
     const initialRequests = requests.length;
     for (const name of ["가상100.csv", "가상100.xlsx"]) {

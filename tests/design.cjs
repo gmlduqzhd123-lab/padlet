@@ -75,8 +75,8 @@ const server = http.createServer((req, res) => {
     await page.locator("#qrDialog .install-close").click();
     checks.push("install guidance and QR dialogs preserved");
 
-    // 시작 화면에는 숨겨진 링크/API 카드가 보이지 않고, 드롭 영역은 키보드로 닿을 수 있다.
-    assert(await page.locator("#collect").isHidden());
+    // 링크/API 카드는 삭제되어 없고, 드롭 영역은 키보드로 닿을 수 있다.
+    assert.equal(await page.locator("#collect, #apiKey").count(), 0);
     assert(await page.locator("#resultScreen").isHidden());
     assert.equal(await page.locator("#dropZone").getAttribute("tabindex"), "0");
     for (const width of [360, 390, 768, 1024]) {

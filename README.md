@@ -1,10 +1,10 @@
 # 엽쌤의 패들렛 정리함
 
-GitHub Pages용 HTML/CSS/Vanilla JavaScript 정적 앱. T-00 진단, T-01 로컬 정리 MVP, T-02 조건부 공식 API 수집 경로를 구현했다. Node 서버·빌드·확장 설치·외부 DB·생성형 AI API는 앱 실행에 필요하지 않다.
+GitHub Pages용 HTML/CSS/Vanilla JavaScript 정적 앱. 패들렛에서 내보낸 파일을 올려 정리·저장하는 로컬 정리 도구다. 조건부로 만들어 두었던 공식 API 수집 경로(T-02)는 사용자 결정으로 2026-12-16에 코드째 삭제했다(맨 아래 ‘5차’ 절). Node 서버·빌드·확장 설치·외부 DB·생성형 AI API는 앱 실행에 필요하지 않다.
 
 ## 실행과 사용
 
-공개 앱: [엽쌤의 패들렛 정리함](https://gmlduqzhd123-lab.github.io/padlet/). 진입점은 index.html이다. 지금 쓰는 길은 **패들렛에서 내보낸 파일(XLSX/CSV)을 올려 정리·저장하는 로컬 가져오기**이며, 링크/API 가져오기 화면은 숨겨 둔 상태다(코드는 남아 있으나 원격 첨부 확보는 시작할 수 없다 — 아래 ‘남은 항목 정리’ 참조). 2026-12-16에 공개 주소에서 가상 CSV/XLSX 가져오기와 ZIP 내려받기 시험 4개가 통과했다(당시 배포본 8418143 기준). 실제 패들렛 내보내기 파일, 실기기, 실제 폴더 선택 창, 실제 API는 확인하지 못했다. 최신 변경은 맨 아래 ‘4차 개선’ 절에 있다.
+공개 앱: [엽쌤의 패들렛 정리함](https://gmlduqzhd123-lab.github.io/padlet/). 진입점은 index.html이다. 지금 쓰는 길은 **패들렛에서 내보낸 파일(XLSX/CSV)을 올려 정리·저장하는 로컬 가져오기**이다. 링크/API 가져오기는 2026-12-16에 삭제해 앱에 없다. 2026-12-16에 공개 주소에서 가상 CSV/XLSX 가져오기와 ZIP 내려받기 시험 4개가 통과했다(당시 배포본 8418143 기준). 실제 패들렛 내보내기 파일, 실기기, 실제 폴더 선택 창, 실제 API는 확인하지 못했다. 최신 변경은 맨 아래 ‘4차 개선’·‘5차’ 절에 있다.
 
 현재 화면 기준 사용 순서(2026-12-16 갱신).
 
@@ -25,6 +25,8 @@ ES Modules와 Worker를 사용하므로 file://로 index.html을 더블클릭하
 - 링크 공유 미리보기용 `og-image.jpg`와 Open Graph 태그, 하단 저작권·엽쌤 웹앱 모음(YScode) 링크를 추가했다.
 
 ## 구현 범위
+
+> 아래 목록 가운데 T-02·API 키·보드 ID 진단·공식 GET 진단 항목은 **2026-12-16에 삭제된 기능의 과거 기록**이다. 현재 앱에는 없다.
 
 - T-02: API 링크/보드 ID → JSON:API 게시물/섹션 → 공식 첨부정보 해석 → 사용자 후보/지원 호스트 선택 → 별도 파일 바이트 확보 → 폴더/ZIP 저장. 공식 첨부정보 필드는 previewImageUrl/embedCode/poll이며 원본 다운로드 필드는 확인되지 않았다. 게시물 첨부 주소는 원본 미확인 후보로만 취급한다. 현재 파일 후보 호스트는 문서의 업로드 예시에 있는 cdn.padlet.dev만 지원한다. 미리보기용 Google Storage 예시는 다운로드 허용 목록에 추가하지 않았다.
 - 초당 1회 API 메타데이터 요청, 429 대기/제한 재시도, 5xx 제한 재시도, 중지/부분 결과 보존, 누락 ID, 검토 대기·예약·미확인 상태 기본 선택 제외. 다음 페이지는 실제 응답의 동일 출처/보드 URL만 따른다.
@@ -47,6 +49,8 @@ ES Modules와 Worker를 사용하므로 file://로 index.html을 더블클릭하
 필수는 schemaVersion 1.0, posts 배열, 게시물의 문자열 bodyOriginal이다. 앱의 원문 JSON에 포함된 sections/attachmentIds/attachments 관계도 읽는다. 임의의 JSON/API 응답은 해석하지 않는다. XLSX 댓글 시트는 자동 합치지 않으며 게시물 시트를 직접 선택한다.
 
 ## 제한과 검증
+
+> 이 절과 아래 ‘개발 시험’ 절의 API 관련 문장은 2026-10 당시 기록이다. API 코드와 `tests/api.cjs`는 2026-12-16에 삭제했다.
 
 실제 API 자격·관리자 권한·Pages CORS·원격 첨부 바이트 확보는 **NOT_RUN/UNVERIFIED**이다. T-02는 조건부 코드/가상 시험 완료이며 실계정 자동 수집 검증 완료가 아니다. T-03 발췌/재창작은 미구현이다. 입력 파일이나 API 응답을 전체 최신 보드 완료라고 표시하지 않는다. 댓글은 이번 단계에서 기본 제외한다.
 
@@ -135,7 +139,7 @@ Playwright 위치와 브라우저 채널은 `PLAYWRIGHT_PATH`, `PLAYWRIGHT_CHANN
 
 ## 4차 개선 · 2026-12-16
 
-2026-12-16 점검에서 찾은 13가지 가운데 12가지를 반영했다. 숨겨진 링크/API 코드를 지울지 되살릴지(11번)는 결정 전이라 손대지 않았다.
+2026-12-16 점검에서 찾은 13가지 가운데 12가지를 반영했다. 남은 11번(숨겨진 링크/API 코드)은 같은 날 삭제로 결정되어 아래 ‘5차’ 절에서 처리했다.
 
 **자료가 빠지거나 막히던 문제**
 
@@ -164,7 +168,7 @@ Playwright 위치와 브라우저 채널은 `PLAYWRIGHT_PATH`, `PLAYWRIGHT_CHANN
 - 시험이 추적 중인 픽스처와 화면 그림을 매번 바꾸지 않는다(`PADLET_REGEN_FIXTURES=1`, `PADLET_UPDATE_SCREENSHOTS=1`일 때만).
 - `docs/README.md`에 문서별 현재/과거 구분을 적었다.
 
-### 개발 시험 (현재 기준 · 2026-12-16)
+### 개발 시험 (4차 개선 시점 기록 · 2026-12-16)
 
 모두 가상 자료, 로컬 임시 HTTP 출처, 헤드리스 Chromium이다. 실제 API·실제 폴더 승인·실기기 검수가 아니다.
 
@@ -179,3 +183,29 @@ Playwright 위치와 브라우저 채널은 `PLAYWRIGHT_PATH`, `PLAYWRIGHT_CHANN
 | `node tests/design.cjs` | 건너뛰기 링크·다이얼로그·가로 넘침 | 7 PASS |
 | `node tests/api.cjs` | 가상 API 응답 | 5 PASS 후 BLOCKED(종료 코드 2), 이후 NOT_RUN |
 | `node tests/pages.cjs` | 공개 Pages 연기 시험 | 이번 변경본은 배포 전이라 NOT_RUN. 직전 배포본(8418143)은 2026-12-16에 4 PASS |
+
+## 5차 · 링크/API 코드 삭제 · 2026-12-16
+
+사용자 결정(“API 코드는 삭제해줘”)에 따라 숨겨 두었던 링크/API 수집 경로를 코드째 없앴다. 이제 이 앱은 **내보낸 파일을 올려 정리하는 길 하나**만 있다.
+
+- 삭제한 파일: `assets/js/padlet-api.js`, `api-client.js`, `api-collection.js`, `attachment-download.js`, `api-session.js`, `attachment-info.js`, `tests/api.cjs`.
+- `index.html`: 숨겨진 `#collect` 구역(주소·API 키 입력, 진단 버튼), ‘원격 첨부 확보’ 버튼, 쓰이지 않던 `#modeBadge`를 없앴다. 보안 정책(CSP)의 `connect-src`를 `'self'`로 좁혀 **앱이 padlet.dev를 포함한 다른 출처로 요청을 보낼 수 없다.**
+- `assets/js/app.js`: API 가져오기·진단·키 보관·원격 첨부 내려받기 코드와 관련 상태를 없앴다. 파일 가져오기 동작은 그대로다.
+- 저장되는 문서: `첨부파일대조표.csv`에서 항상 비어 있던 `실패사유·원본확인·실패분류·HTTP·공급자코드` 열을 뺐다. `미확보자료.csv`는 `실패사유·실패분류·HTTP·공급자코드` 대신 `사유` 열 하나만 둔다. `외부링크목록.md`의 “원격 파일 요청 안 함”은 “앱이 내려받지 않음”으로 바꿨다. 다른 문서는 그대로다.
+- `docs/`의 T-02 보고서와 `T02_*_RESULTS.json`은 과거 기록으로 남겼다.
+- 실제 패들렛 API는 끝내 실계정으로 시험한 적이 없다(AC-19 NOT_RUN인 채로 범위에서 제외).
+
+### 개발 시험 (현재 기준 · 2026-12-16)
+
+모두 가상 자료, 로컬 임시 HTTP 출처, 헤드리스 Chromium이다. 실제 패들렛 내보내기 파일·실제 폴더 승인·실기기 검수가 아니다.
+
+| 명령 | 범위 | 결과 |
+|---|---|---|
+| `node tests/run.cjs` | 로컬 가져오기·필터·ZIP·보안 단위·50MiB 왕복·API 화면/CSP 삭제 확인 | 29 PASS (API 주소 파서·가상 응답·키 유출 검사 10개는 대상 코드와 함께 삭제) |
+| `node tests/fixes.cjs` | 1차 결함 수정 | 9 PASS |
+| `node tests/ux2.cjs` | 인코딩·검색·정렬·좁은 화면·인쇄 | 7 PASS |
+| `node tests/t03.cjs` | 재창작 준비 | 9 PASS |
+| `node tests/extras.cjs` | 작성자 가리기·작성자별 글모음·묶음 폴더 저장(가짜 폴더) | 5 PASS |
+| `node tests/more.cjs` | 4차 개선 전체 | 11 PASS |
+| `node tests/design.cjs` | 건너뛰기 링크·다이얼로그·가로 넘침 | 7 PASS |
+| `node tests/pages.cjs` | 공개 Pages 연기 시험 | 공개 출처는 이번 변경 배포 전이라 NOT_RUN. `PADLET_PAGES_URL`로 로컬 출처에 돌려 스크립트만 점검(4 PASS) |

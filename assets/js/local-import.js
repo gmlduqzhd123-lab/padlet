@@ -484,7 +484,6 @@ export function relinkUnresolved(project, assets) {
       };
       a.status = "discovered";
       a.bytesReceived = candidates[0].bytes.length;
-      a.failure = null;
       linked++;
     } else if (candidates.length > 1) {
       a.match = {

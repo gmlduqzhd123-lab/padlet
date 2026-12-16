@@ -6,7 +6,6 @@ import {
   relinkUnresolved,
   unusedColumns,
 } from "./local-import.js";
-import { parseBoardUrl, readBoard, readAttachment } from "./padlet-api.js";
 import {
   summary,
   documents,
@@ -17,23 +16,17 @@ import {
 } from "./export.js";
 import { safeUrl, safeName, utf8, organize } from "./security.js";
 import { LIMITS } from "./config.js";
-import { createApiClient } from "./api-client.js";
-import { collectBoard, collectAttachmentInfo } from "./api-collection.js";
-import { downloadAttachments, attachmentUrl } from "./attachment-download.js";
-import { createApiSession } from "./api-session.js";
 import {
   initRewritePrep,
   resetRewritePrep,
   refreshRewritePrep,
 } from "./rewrite-ui.js";
 
-const apiSession = createApiSession();
 const $ = (id) => document.getElementById(id);
 let table = null,
   project = null,
   assets = [],
   active = null,
-  controller = null,
   busy = false,
   quickFilter = "all",
   detailViewMode = "organized",
@@ -48,8 +41,6 @@ let table = null,
   editingPostId = null;
 // 목록은 한 번에 이만큼만 그리고 나머지는 ‘더 보기’로 이어 붙인다. 선택·저장 범위와는 무관하다.
 const LIST_PAGE = 200;
-let remoteUrls = new Map(),
-  approvedHosts = new Map();
 
 function clearDetailBlobs() {
   for (const u of detailBlobUrls) {
@@ -124,7 +115,6 @@ function installProject(next, nextAssets = [], sampleFlag = false) {
   assets = nextAssets;
   isSampleMode = sampleFlag;
   active = project.posts[0]?.id;
-  approvedHosts = new Map();
   quickFilter = "all";
   listLimit = LIST_PAGE;
   editingPostId = null;
@@ -173,8 +163,6 @@ function resetProject() {
   active = null;
   isSampleMode = false;
   quickFilter = "all";
-  remoteUrls = new Map();
-  approvedHosts = new Map();
   document.body.classList.remove("has-project");
   if ($("resultScreen")) $("resultScreen").hidden = true;
   if ($("startScreen")) $("startScreen").hidden = false;
@@ -205,7 +193,6 @@ function resetProject() {
   if ($("importOptions")) $("importOptions").open = false;
   if ($("importButton")) $("importButton").disabled = true;
   text("importStatus", "");
-  text("modeBadge", "로컬 가져오기");
   text("metricTotal", "0");
   text("metricSelected", "0");
   text("metricAssets", "0");
@@ -247,38 +234,12 @@ if ($("brandHomeLink")) {
   });
 }
 
-function apiProgress(progress) {
-  if (progress.phase === "waiting")
-    text(
-      "apiProgress",
-      `${progress.reason} · ${Math.ceil(progress.waitMs / 1000)}초 대기 · 중지 가능`,
-    );
-  else if (progress.phase === "board")
-    text(
-      "apiProgress",
-      `게시물 응답 ${progress.posts}개 읽음 · 아직 첨부 파일 저장 아님`,
-    );
-  else
-    text(
-      "apiProgress",
-      `${progress.id || ""} · ${progress.status || "받은 바이트 " + (progress.bytes ?? 0)}`,
-    );
-}
-
-function setRemoteBusy(value) {
+function setBusy(value) {
   busy = value;
   document.body.classList.toggle("is-busy", value);
   for (const id of [
-    "collectApi",
-    "downloadRemote",
-    "apiBoard",
-    "apiAttachment",
     "saveZip",
     "quickCopyAll",
-    "diagnose",
-    "boardUrl",
-    "boardId",
-    "apiKey",
     "attachments",
     "triggerDataFile",
     "triggerAttachments",
@@ -315,111 +276,6 @@ function setRemoteBusy(value) {
   refreshRewritePrep();
 }
 
-async function importApi() {
-  if (busy) return;
-  try {
-    const id =
-      $("boardId").value.trim() || parseBoardUrl($("boardUrl").value).id;
-    if (!id || !/^[a-zA-Z0-9]{16,22}$/.test(id)) {
-      $("advancedDiagnostics").open = true;
-      $("boardId").focus();
-      throw Error(
-        "보드 ID 미확정: 고급 연결 진단에서 직접 입력하거나 내보낸 파일을 이용하세요.",
-      );
-    }
-  } catch (error) {
-    text("diagnosis", error.message);
-    return;
-  }
-  if (!requireApiKey()) return;
-  let partial = null;
-  const candidates = new Map();
-  controller = new AbortController();
-  const signal = controller.signal;
-  setRemoteBusy(true);
-  try {
-    const id =
-      $("boardId").value.trim() || parseBoardUrl($("boardUrl").value).id;
-    const request = createApiClient(() => apiSession.get(), {
-      signal,
-      onProgress: apiProgress,
-    });
-    const next = await collectBoard(id, request, {
-      signal,
-      onProgress: apiProgress,
-      onPartial: (p) => (partial = p),
-    });
-    await collectAttachmentInfo(next, request, candidates, {
-      signal,
-      onProgress: apiProgress,
-    });
-    remoteUrls = apiSession.has() ? candidates : new Map();
-    installProject(next);
-    text(
-      "diagnosis",
-      `현재 출처에서 API 게시물 응답 읽음 · ${next.posts.length}개\n범위: 가져온 API 응답 기준 (${next.coverage.status})\n첨부 파일 확보와 실제 저장은 아래 결과에서 별도로 확인하세요.`,
-    );
-    text(
-      "apiProgress",
-      `${signal.aborted ? "중지: 확보한 본문 보존" : "가져온 API 응답 기준"} · 게시물 ${next.posts.length}개\n첨부정보 읽기와 파일 바이트 확보/저장은 별도입니다.\n${next.coverage.warnings.join("\n")}`,
-    );
-  } catch (error) {
-    text(
-      "diagnosis",
-      signal.aborted
-        ? "API 읽기 중지 · 확보 범위는 아래 자료 확인 참조"
-        : "API 가져오기 중단 · " +
-            error.message +
-            "\n키 없이 내보낸 파일로 계속할 수 있습니다.",
-    );
-    if (partial) {
-      partial.coverage.status = "partial";
-      partial.coverage.warnings.push("처리 중단: 확보한 본문만 보존");
-      remoteUrls = new Map();
-      installProject(partial);
-      text("apiProgress", "부분 응답 본문 보존 · 첨부 수동 확인 필요");
-    } else
-      text(
-        "apiProgress",
-        signal.aborted
-          ? "API 읽기 취소 · 기존 자료 유지"
-          : error.message + "\n로컬 내보내기 파일로 계속할 수 있습니다.",
-      );
-  } finally {
-    controller = null;
-    setRemoteBusy(false);
-  }
-}
-
-$("collectApi").onclick = importApi;
-$("stopRemote").onclick = () => controller?.abort();
-$("downloadRemote").onclick = async () => {
-  if (busy) return;
-  if (!project || !approvedHosts.size) {
-    text(
-      "apiProgress",
-      "목록 상세에서 직접 원본 파일·호스트를 먼저 확인하세요.",
-    );
-    return;
-  }
-  controller = new AbortController();
-  setRemoteBusy(true);
-  try {
-    await downloadAttachments(project, assets, remoteUrls, approvedHosts, {
-      signal: controller.signal,
-      onProgress: apiProgress,
-    });
-    render();
-    text(
-      "apiProgress",
-      `파일 바이트 확보 완료/부분 처리 · 확보 ${summary(project, assets).uniqueAssets}개 · 미확보 ${summary(project, assets).unresolved}개\n아직 폴더 저장 또는 ZIP 생성 전입니다.`,
-    );
-  } finally {
-    controller = null;
-    setRemoteBusy(false);
-  }
-};
-
 // 파일 읽기 Worker는 처음 파일을 읽을 때 시작한다. 올리려는 낌새가 보이면 미리 시작해 기다림을 줄인다.
 for (const id of ["dropZone", "secondaryZone"])
   for (const evt of ["pointerenter", "focusin", "dragenter", "touchstart"])
@@ -454,106 +310,6 @@ function capabilities() {
 }
 capabilities();
 
-function requireApiKey() {
-  if ($("apiKey").value.trim()) {
-    apiSession.set($("apiKey").value);
-    $("apiKey").value = "";
-  }
-  if (apiSession.has()) {
-    text(
-      "connectionStatus",
-      "키 준비됨 · 현재 탭 메모리만 사용 · API 권한은 요청 결과로 확인",
-    );
-    return true;
-  }
-  $("apiConnection").open = true;
-  text(
-    "diagnosis",
-    "API 연결 검사 안 함 · API 키가 입력되지 않았습니다.\n최초 키 입력 후 ‘게시물 가져오기’를 다시 누르세요. 같은 탭에서는 키를 다시 입력하지 않아도 됩니다.\n키가 없다면 ‘API 키 없이 CSV / XLSX · 첨부 ZIP 가져오기’를 이용하세요.",
-  );
-  $("apiKey").focus();
-  return false;
-}
-
-$("diagnose").onclick = () => {
-  try {
-    const b = parseBoardUrl($("boardUrl").value);
-    text(
-      "diagnosis",
-      "주소 형식 확인 · " +
-        (b.id
-          ? "보드 ID 후보: " + b.id
-          : "보드 ID 미확정: 패들렛 Developer 메뉴에서 확인 필요") +
-        "\n주소 형식만 확인했습니다. 이 버튼은 API 요청을 보내지 않습니다.\n" +
-        (apiSession.has() || $("apiKey").value.trim()
-          ? "키 입력됨 · 아래 ‘보드 연결 검사’ 또는 ‘게시물 가져오기’를 누르세요."
-          : "API 연결 검사 안 함 · API 키가 필요합니다. 키 없이 쓰려면 내보낸 파일을 가져오세요.") +
-        "\n첨부 파일 확보·실제 저장: 아직 수행하지 않음",
-    );
-    $("apiConnection").open = true;
-    $(b.id ? "apiKey" : "boardId").focus();
-  } catch (e) {
-    text("diagnosis", e.message);
-  }
-};
-
-async function diagnoseApi(type) {
-  if (busy) return;
-  if (!requireApiKey()) return;
-  setRemoteBusy(true);
-  controller = new AbortController();
-  try {
-    const id =
-      type === "board"
-        ? $("boardId").value.trim() || parseBoardUrl($("boardUrl").value).id
-        : $("postId").value.trim();
-    const j = await (type === "board" ? readBoard : readAttachment)(
-      id,
-      apiSession.get(),
-      {
-        signal: controller.signal,
-      },
-    );
-    text(
-      "diagnosis",
-      (type === "board" ? "보드" : "첨부정보") +
-        " GET 응답 읽기 성공 · HTTP 200\n" +
-        (j.data ? "data 필드 있음" : "data 필드 없음: 스키마 확인 필요") +
-        "\n현재 출처에서 이번 요청의 응답을 읽었습니다. 다른 보드·계정·출처의 연결은 확인하지 않았습니다.\n" +
-        (type === "board"
-          ? "같은 탭에서 키 재입력 없이 ‘게시물 가져오기’를 누르세요.\n"
-          : "") +
-        "첨부 파일 바이트 확보·실제 저장: 이 검사에서는 수행하지 않음",
-    );
-  } catch (e) {
-    text(
-      "diagnosis",
-      (controller.signal.aborted
-        ? "API 연결 검사 중지"
-        : "API 연결 검사 실패 · " + e.message) +
-        "\n키 없이 내보낸 파일로 계속할 수 있습니다.",
-    );
-  } finally {
-    controller = null;
-    setRemoteBusy(false);
-  }
-}
-
-$("apiBoard").onclick = () => diagnoseApi("board");
-$("apiAttachment").onclick = () => diagnoseApi("attachment");
-$("clearKey").onclick = () => {
-  $("apiKey").value = "";
-  apiSession.clear();
-  controller?.abort();
-  remoteUrls.clear();
-  approvedHosts.clear();
-  text("connectionStatus", "연결 해제 상태 · 키 없음");
-  text(
-    "diagnosis",
-    "연결 해제 · 요청 취소 · 키 지움 · 확보한 자료는 유지됩니다.",
-  );
-};
-
 async function addLocalAssets() {
   if (busy) return;
   if (!project) {
@@ -566,7 +322,7 @@ async function addLocalAssets() {
     $("supplementalFiles").click();
     return;
   }
-  setRemoteBusy(true);
+  setBusy(true);
   try {
     const added = await localTask("readAssets", picked);
     if (
@@ -579,11 +335,8 @@ async function addLocalAssets() {
       file.id = "F-local-" + crypto.randomUUID();
       assets.push(file);
     }
-    // 내보내기 파일 기준 자료만 파일명으로 다시 대조한다. API 응답의 원본 미확인 후보는 수동 연결로 남긴다.
-    const result =
-      project.sourceMode === "local"
-        ? relinkUnresolved(project, assets)
-        : { linked: 0, ambiguous: 0 };
+    // 아직 연결되지 않은 첨부를 새로 올린 파일 이름과 다시 대조한다.
+    const result = relinkUnresolved(project, assets);
     render();
     const left = summary(project, assets).unresolved;
     text(
@@ -600,7 +353,7 @@ async function addLocalAssets() {
     text("attachAddStatus", error.message || String(error));
   } finally {
     $("supplementalFiles").value = "";
-    setRemoteBusy(false);
+    setBusy(false);
   }
 }
 $("addLocalAssets").onclick = addLocalAssets;
@@ -608,9 +361,8 @@ $("supplementalFiles").onchange = () => {
   if ($("supplementalFiles").files.length) addLocalAssets();
 };
 
-$("cancel").onclick = () => controller?.abort();
 $("cancelLocal").onclick = () => {
-  if (!busy || controller) return;
+  if (!busy) return;
   cancelLocal();
 };
 
@@ -664,7 +416,7 @@ $("dataFile").onchange = async () => {
     return;
   }
   text("dataFileLabel", `선택됨: ${file.name}`);
-  setRemoteBusy(true);
+  setBusy(true);
   try {
     const next = await localTask("readTable", file, $("encoding").value);
     table = next;
@@ -693,7 +445,7 @@ $("dataFile").onchange = async () => {
     $("importButton").disabled = true;
     announce(e);
   } finally {
-    setRemoteBusy(false);
+    setBusy(false);
   }
 };
 
@@ -764,7 +516,6 @@ async function executeLocalImport() {
   const reapply =
     !!project &&
     !isSampleMode &&
-    project.sourceMode === "local" &&
     document.body.classList.contains("has-project");
   if (
     reapply &&
@@ -774,7 +525,7 @@ async function executeLocalImport() {
     )
   )
     return;
-  setRemoteBusy(true);
+  setBusy(true);
   try {
     const nextAssets = reapply
       ? assets
@@ -789,7 +540,6 @@ async function executeLocalImport() {
         "⚠️ 이 파일에서 게시물을 한 건도 찾지 못했습니다. 제목 줄만 있는 파일이거나, 엑셀이라면 자료가 다른 시트에 있을 수 있습니다. 아래 설정에서 시트를 바꿔 보세요.",
       );
     const savedName = $("exportName").value;
-    remoteUrls = new Map();
     installProject(next, nextAssets, false);
     if (reapply) $("exportName").value = savedName;
     setImportStatus("");
@@ -805,7 +555,7 @@ async function executeLocalImport() {
     if ($("importOptions") && !project && table?.sheets.length > 1)
       $("importOptions").open = true;
   } finally {
-    setRemoteBusy(false);
+    setBusy(false);
   }
 }
 
@@ -899,7 +649,6 @@ if ($("loadSampleBtn")) {
     $("sheet").disabled = true;
     const map = mapping();
     const next = normalize(sampleTable, 0, map, sampleAssets);
-    remoteUrls = new Map();
     if ($("exportName")) $("exportName").value = "5학년1반_환경수업_예시";
     installProject(next, sampleAssets, true);
   });
@@ -1157,18 +906,7 @@ function render() {
 
 // 숫자 카드·제목·안내 문구. 목록과 문서는 건드리지 않는다.
 function renderSummary() {
-  const basis =
-    project.coverage.basis === "api-response"
-      ? "가져온 API 응답 기준"
-      : "내보내기 파일 기준";
-  text(
-    "modeBadge",
-    project.sourceMode === "api"
-      ? "공식 API · 조건부"
-      : project.sourceMode === "mixed"
-        ? "혼합 처리"
-        : "로컬 가져오기",
-  );
+  const basis = "내보내기 파일 기준";
   text(
     "coverage",
     project.coverage.warnings.join("\n") +
@@ -1197,9 +935,8 @@ function renderSummary() {
       ? "[📦 ZIP 파일로 바로 다운로드]를 눌러 보거나 아래에서 글을 눌러 확인해 보세요. 끝내려면 리셋 버튼을 누르세요."
       : `저장할 게시물 ${stats.postsSelected}개 · 연결된 첨부파일 ${stats.uniqueAssets}개 · [📦 ZIP 파일로 바로 다운로드]로 저장하거나 글을 복사하세요.`,
   );
-  // 열 연결을 고칠 수 있는 것은 파일에서 가져온 자료뿐이다.
-  $("openMapping").hidden =
-    !table || isSampleMode || project.sourceMode !== "local";
+  // 예시 체험에서는 열 연결을 고칠 파일이 없다.
+  $("openMapping").hidden = !table || isSampleMode;
   // 좁은 화면에서는 숫자 카드와 겹치는 부제를 숨기되, 예시 체험의 안내는 남긴다.
   $("resultSubline").classList.toggle("sample-guide", isSampleMode);
   // 댓글 옵션은 댓글 열을 가져온 자료에서만 보인다. 기본은 제외다.
@@ -1661,11 +1398,6 @@ function renderDetail() {
       : a.status === "linked_only"
         ? "linked"
         : "unresolved";
-    if (a.failure) {
-      const failP = node("p", a.failure.message);
-      failP.className = "attach-failure";
-      d.append(failP);
-    }
 
     if (a.assetId) {
       const matchedAsset = assets.find((f) => f.id === a.assetId);
@@ -1706,11 +1438,8 @@ function renderDetail() {
         : `⚠️ 파일 확인 필요: ${a.reference}`;
     d.append(node("p", statusLabel));
     // 내보내기 파일에 첨부가 주소로 적혀 있으면 사용자가 눌러서 새 탭으로 열 수 있게 한다.
-    // 앱이 그 주소로 요청을 보내지는 않는다. API로 받은 후보 주소는 여기서 링크로 만들지 않는다.
-    const openUrl =
-      !a.assetId && project.sourceMode === "local"
-        ? safeUrl(a.sourceUrl || a.reference)
-        : null;
+    // 앱이 그 주소로 요청을 보내지는 않는다.
+    const openUrl = !a.assetId ? safeUrl(a.sourceUrl || a.reference) : null;
     if (!a.assetId && a.status !== "linked_only") {
       const help = node(
         "p",
@@ -1772,7 +1501,6 @@ function renderDetail() {
         a.bytesReceived =
           assets.find((f) => f.id === a.assetId)?.bytes.length || 0;
         a.status = a.assetId ? "discovered" : "manual_required";
-        if (a.assetId) a.failure = null;
         render();
       };
       d.append(select);
@@ -1818,10 +1546,7 @@ function buildPrintDoc() {
   if (!project) return 0;
   const posts = orderedPosts($("sortOrder").value).filter((p) => p.selected);
   const opts = options();
-  const basis =
-    project.coverage.basis === "api-response"
-      ? "가져온 API 응답 기준"
-      : "내보내기 파일 기준";
+  const basis = "내보내기 파일 기준";
   doc.append(
     node("h1", $("exportName").value.trim() || "패들렛 글 모음"),
     node("p", `${basis} · 게시물 ${posts.length}개`),
@@ -1904,7 +1629,7 @@ function checkSave() {
 
 $("saveZip").onclick = () => {
   if (busy) return;
-  setRemoteBusy(true);
+  setBusy(true);
   try {
     checkSave();
     const files = documents(project, assets, options());
@@ -1930,13 +1655,13 @@ $("saveZip").onclick = () => {
   } catch (e) {
     text("saveResult", e.message);
   } finally {
-    setRemoteBusy(false);
+    setBusy(false);
   }
 };
 
 $("saveFolder").onclick = async () => {
   if (busy) return;
-  setRemoteBusy(true);
+  setBusy(true);
   try {
     checkSave();
     const parent = await window.showDirectoryPicker({ mode: "readwrite" });
@@ -1961,7 +1686,7 @@ $("saveFolder").onclick = async () => {
         : e.message,
     );
   } finally {
-    setRemoteBusy(false);
+    setBusy(false);
   }
 };
 
