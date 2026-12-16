@@ -39,10 +39,7 @@ export function authorAliases(p) {
   return aliases;
 }
 export function documents(p, assets, options = {}) {
-  const basis =
-    p.coverage.basis === "api-response"
-      ? "가져온 API 응답 기준"
-      : "내보내기 파일 기준";
+  const basis = "내보내기 파일 기준";
   // 작성자 가리기를 켜면 모든 출력 파일의 작성자 칸을 ‘작성자N’으로 바꾼다.
   // 제목·본문·첨부 안에 적힌 이름은 바꾸지 않는다(읽어주세요.txt에 명시).
   const aliases = options.anonymize ? authorAliases(p) : null;
@@ -178,11 +175,6 @@ export function documents(p, assets, options = {}) {
         "연결",
         "근거",
         "확보상태",
-        "실패사유",
-        "원본확인",
-        "실패분류",
-        "HTTP",
-        "공급자코드",
         "확보바이트",
         "출력경로",
       ],
@@ -193,11 +185,6 @@ export function documents(p, assets, options = {}) {
         a.match.status,
         a.match.evidence,
         a.status,
-        a.failure?.message || "",
-        a.originalStatus || "입력 파일 기준",
-        a.failure?.category || "",
-        a.failure?.httpStatus ?? "",
-        a.failure?.providerCode || "",
         a.bytesReceived,
         a.assetId
           ? attachmentPath(
@@ -217,10 +204,7 @@ export function documents(p, assets, options = {}) {
         "게시물ID",
         "참조",
         "상태",
-        "실패사유",
-        "실패분류",
-        "HTTP",
-        "공급자코드",
+        "사유",
         "다음 행동",
       ],
       ...refs
@@ -230,10 +214,7 @@ export function documents(p, assets, options = {}) {
           a.postIds.join(";"),
           a.reference,
           a.status + " / " + a.match.status,
-          a.failure?.message || a.match.evidence,
-          a.failure?.category || "",
-          a.failure?.httpStatus ?? "",
-          a.failure?.providerCode || "",
+          a.match.evidence,
           "원본에서 파일 확보 후 수동 연결",
         ]),
     ]),
@@ -244,7 +225,7 @@ export function documents(p, assets, options = {}) {
       .filter((a) => a.sourceUrl)
       .map(
         (a) =>
-          `${a.id} · ${a.postIds.join(",")} · ${a.sourceUrl} · ${a.status === "linked_only" ? "링크만 보관" : "원격 파일 요청 안 함"}`,
+          `${a.id} · ${a.postIds.join(",")} · ${a.sourceUrl} · ${a.status === "linked_only" ? "링크만 보관" : "앱이 내려받지 않음"}`,
       )
       .join("\n"),
   );

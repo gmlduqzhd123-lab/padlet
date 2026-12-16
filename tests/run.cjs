@@ -156,24 +156,29 @@ const server = http.createServer((req, res) => {
     console.log("PASS", name);
   };
   await page.goto(`http://127.0.0.1:${server.address().port}/repo/index.html`);
-  await page.waitForFunction(() => document.getElementById("diagnose").onclick);
+  await page.waitForFunction(
+    () => document.getElementById("cancelLocal").onclick,
+  );
   await page.waitForFunction(
     () => !document.getElementById("dataFile").disabled,
   );
-  // 링크/API 화면은 현재 숨겨져 있다. 남아 있는 진단 코드를 시험하기 위해 이 시험에서만 표시한다.
-  await page.locator("#collect").evaluate((n) => n.removeAttribute("hidden"));
-  await page.locator("#advancedDiagnostics").evaluate((n) => (n.open = true));
   pass("relative assets at /repo/");
   const initialRequests = requests.length;
-  await page
-    .locator("#boardUrl")
-    .fill("https://padlet.com/demo/board-abcdefghijklmnop");
-  await page.locator("#diagnose").click();
-  assert.match(
-    await page.locator("#diagnosis").textContent(),
-    /abcdefghijklmnop/,
+  // 링크/API 수집 기능은 2026-12-16에 삭제했다. 화면·보안 정책에 흔적이 남지 않았는지 확인한다.
+  assert.equal(
+    await page
+      .locator(
+        "#collect, #apiKey, #boardUrl, #downloadRemote, input[type=password]",
+      )
+      .count(),
+    0,
   );
-  pass("link diagnosis");
+  const csp = await page
+    .locator('meta[http-equiv="Content-Security-Policy"]')
+    .getAttribute("content");
+  assert.match(csp, /connect-src 'self';/);
+  assert(!/padlet\.dev|https?:/.test(csp));
+  pass("no link/API UI and connect-src limited to same origin");
   for (const filename of ["가상100.csv", "가상100.xlsx"]) {
     const start = Date.now();
     await importFiles(
@@ -222,10 +227,6 @@ const server = http.createServer((req, res) => {
   await page.locator("#detail select").selectOption("F-0003");
   assert.match(await page.locator("#stats").textContent(), /미확보 1/);
   pass("manual ambiguous match");
-  // 숨겨진 키 입력란에 가상 값을 넣어 두고 출력물·저장소로 새지 않는지 본다.
-  await page
-    .locator("#apiKey")
-    .evaluate((n) => (n.value = "FICTIONAL_KEY_LEAK_PROBE"));
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#saveZip").click();
   const download = await downloadPromise;
@@ -259,16 +260,11 @@ const server = http.createServer((req, res) => {
     ),
   );
   pass("download ZIP independently decompressed and verified");
-  assert(
-    !Object.values(zipped).some((b) =>
-      fflate.strFromU8(b).includes("FICTIONAL_KEY_LEAK_PROBE"),
-    ),
-  );
   assert.equal(
     await page.evaluate(() => localStorage.length + sessionStorage.length),
     0,
   );
-  pass("fictional key absent from exported files and browser storage");
+  pass("browser storage stays empty after import and save");
   assert.equal(await page.evaluate(() => window.bad), undefined);
   assert.equal(requests.length, initialRequests);
   assert.equal(errors.length, 0);
@@ -276,7 +272,6 @@ const server = http.createServer((req, res) => {
   const unit = await page.evaluate(async () => {
     const s = await import("./assets/js/security.js"),
       l = await import("./assets/js/local-import.js"),
-      a = await import("./assets/js/padlet-api.js"),
       e = await import("./assets/js/export.js");
     const result = [];
     const check = (name, test) => {
@@ -297,53 +292,6 @@ const server = http.createServer((req, res) => {
       s.safeName("CON.txt") === "_CON.txt" && s.safeName("가") === "가",
     );
     check("csv formula", s.csv([["=1", "\t@a", "-1"]]).includes("'=1"));
-    for (const url of [
-      "https://padlet.com.evil/a",
-      "javascript:alert(1)",
-      "https://a@padlet.com/abcdefghijklmnop",
-    ]) {
-      let blocked = false;
-      try {
-        a.parseBoardUrl(url);
-      } catch {
-        blocked = true;
-      }
-      check("url reject", blocked);
-    }
-    for (const code of ["INVALID_API_KEY", "NOT_ADMIN", "NOT_PAYING_USER"]) {
-      let msg = "";
-      try {
-        await a.readBoard("abcdefghijklmnop", "TEST_SECRET", {
-          fetcher: async (url, o) => {
-            check(
-              "key header exact origin",
-              url.startsWith("https://api.padlet.dev/") &&
-                o.headers["x-api-key"] === "TEST_SECRET" &&
-                o.redirect === "error",
-            );
-            return {
-              ok: false,
-              status: 401,
-              json: async () => ({ errors: [{ code }] }),
-            };
-          },
-        });
-      } catch (err) {
-        msg = err.message;
-      }
-      check("API mock " + code, msg.includes(code));
-    }
-    let msg = "";
-    try {
-      await a.readBoard("abcdefghijklmnop", "TEST_SECRET", {
-        fetcher: async () => {
-          throw TypeError();
-        },
-      });
-    } catch (err) {
-      msg = err.message;
-    }
-    check("network cause unknown", msg.includes("원인 미확정"));
     const zip = fflate.zipSync({ "x.txt": new Uint8Array(10000) });
     let blocked = false;
     try {

@@ -25,28 +25,6 @@ function asciiCopy(file) {
   }
   return copies.get(file);
 }
-// 링크/API 화면은 현재 앱에서 숨겨져 있다. 남아 있는 API 수집 코드를 가상 응답으로 시험할 때만
-// 숨김 속성을 계속 걷어 내어 시작·결과 화면의 조작 요소를 함께 보이게 한다. 실제 사용자 화면과 다르다.
-async function revealHiddenApiUi(page) {
-  await page.addInitScript(() => {
-    const ids = ["startScreen", "resultScreen", "collect", "downloadRemote"];
-    const reveal = () => {
-      for (const id of ids) document.getElementById(id)?.removeAttribute("hidden");
-      for (const d of document.querySelectorAll(
-        "#collect details, .folder-save-details",
-      ))
-        d.open = true;
-    };
-    document.addEventListener("DOMContentLoaded", () => {
-      reveal();
-      new MutationObserver(reveal).observe(document.body, {
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["hidden"],
-      });
-    });
-  });
-}
 // ‘모아보기’(#original, #organized)는 펼쳐져 있을 때만 내용을 만든다. 시험에서 읽기 전에 펼친다.
 async function openDrawer(page) {
   await page.evaluate(() => {
@@ -61,6 +39,5 @@ module.exports = {
   launchOptions,
   asciiCopy,
   tmp,
-  revealHiddenApiUi,
   openDrawer,
 };

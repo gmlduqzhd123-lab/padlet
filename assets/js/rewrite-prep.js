@@ -276,7 +276,7 @@ export function buildPrompt(options = {}) {
 }
 
 // 재창작 묶음. 사용자가 ‘검토 완료’로 직접 표시한 글의 검토 텍스트만 담는다.
-// 원본 첨부, 작성자 이름, 원문 링크, 이름 목록(가명 대응표), API 키는 넣지 않는다.
+// 원본 첨부, 작성자 이름, 원문 링크, 이름 목록(가명 대응표)은 넣지 않는다.
 export function buildBundle(project, reviews, options = {}) {
   const included = project.posts
     .map((post) => ({ post, review: reviews.get(post.id) }))
@@ -287,10 +287,7 @@ export function buildBundle(project, reviews, options = {}) {
     );
   const sectionName = (post) =>
     project.sections.find((s) => s.id === post.sectionId)?.name || "섹션 없음";
-  const basis =
-    project.coverage.basis === "api-response"
-      ? "가져온 API 응답 기준"
-      : "내보내기 파일 기준";
+  const basis = "내보내기 파일 기준";
   const entries = included.map(({ post, review }) => ({
     id: post.id,
     section: sectionName(post),
