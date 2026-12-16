@@ -194,7 +194,7 @@ const metric = async (page, id) =>
     assert.equal(await page.locator(".post").count(), 100);
     assert.equal(dialogs.length, 0);
     dialogAnswer = "dismiss";
-    await page.locator("#resetWorkspaceBtn").click();
+    await page.locator(".reset-btn:visible").click();
     assert.deepEqual(dialogs, ["confirm"]);
     assert.equal(await page.locator(".post").count(), 100);
     assert(await page.locator("#resultScreen").isVisible());
@@ -218,7 +218,11 @@ const metric = async (page, id) =>
       );
       assert.equal(wide, "", `overflow at ${width}px: ${wide}`);
     }
-    assert(await page.locator("#resetWorkspaceBtn").isVisible());
+    // 리셋 버튼은 어느 너비에서든 하나만 보인다(넓으면 상단바, 좁으면 배너).
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.locator(".reset-btn:visible").count(), 1);
+    }
     pass("no horizontal overflow on result screen at 360/390/768/1024px");
     await page.setViewportSize({ width: 1280, height: 900 });
 
@@ -234,7 +238,7 @@ const metric = async (page, id) =>
     await page.waitForFunction(
       () => document.querySelectorAll(".post").length === 3,
     );
-    await page.locator("#resetWorkspaceBtn").click();
+    await page.locator(".reset-btn:visible").click();
     assert.equal(dialogs.length, 2);
     assert(await page.locator("#startScreen").isVisible());
     await page.locator("#attachments").setInputFiles(fixture("가상첨부.zip"));

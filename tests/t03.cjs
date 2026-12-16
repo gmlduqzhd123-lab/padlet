@@ -303,7 +303,7 @@ fs.writeFileSync(path.join(tmp, "t03.csv"), "﻿" + csvText);
     pass("ZIP preview matches the downloaded ZIP entries; rewrite bundle stays separate");
 
     // 리셋하면 이름 목록과 검토 상태가 지워진다. 예시 자료로 이미지 크게 보기 확인.
-    await page.locator("#resetWorkspaceBtn").click();
+    await page.locator(".reset-btn:visible").click();
     assert.equal(await page.locator("#rewriteNames").inputValue(), "");
     assert.equal(await page.locator(".rewrite-card").count(), 0);
     await page.locator("#loadSampleBtn").click();

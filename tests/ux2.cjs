@@ -7,6 +7,7 @@ const fs = require("fs"),
   assert = require("assert");
 // 다른 개발 환경에서는 PLAYWRIGHT_PATH로 Playwright 위치를 지정한다. 앱 실행 의존성이 아니다.
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
+const { openDrawer } = require("./helpers.cjs");
 const root = path.resolve(__dirname, "..");
 // 일부 헤드리스 환경은 한글 경로의 파일 선택을 조용히 무시하므로 ASCII 이름의 임시 사본을 쓴다.
 const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "padlet-ux2-"));
@@ -148,16 +149,26 @@ const metric = async (page, id) =>
       "가상 토론 정리",
       "가상 독서 감상",
     ]);
+    // 2026-12-16: 고른 순서는 전체 글모음(복사·저장·인쇄)에도 반영된다.
+    await openDrawer(page);
     const organized = await page.locator("#organized").textContent();
     assert(
       organized.indexOf("가상 관찰 기록") <
-        organized.indexOf("가상 독서 감상") &&
-        organized.indexOf("가상 독서 감상") <
-          organized.indexOf("가상 토론 정리"),
-      "저장 문서는 원본 순서를 유지해야 한다",
+        organized.indexOf("가상 토론 정리") &&
+        organized.indexOf("가상 토론 정리") <
+          organized.indexOf("가상 독서 감상"),
+      "전체 글모음은 고른 순서를 따라야 한다",
+    );
+    assert.match(
+      await page.locator("#resultCount").textContent(),
+      /전체 글모음·복사·인쇄도 이 순서/,
     );
     await page.locator("#sortOrder").selectOption("");
-    pass("sort by date/author and group by section change list order only");
+    await page.waitForFunction(() => {
+      const t = document.getElementById("organized").textContent;
+      return t.indexOf("가상 독서 감상") < t.indexOf("가상 토론 정리");
+    });
+    pass("sort by date/author and group by section reorder the list and the combined document");
 
     // 검색: 작성자·섹션명도 찾고 결과 수를 알려 준다.
     await page.locator("#search").fill("가학생");
@@ -239,7 +250,7 @@ const metric = async (page, id) =>
     pass("narrow layout opens detail full-screen; back and Escape restore focus");
 
     // 기존 UTF-8 CSV는 안내 없이 그대로 읽힌다.
-    await page.locator("#resetWorkspaceBtn").click();
+    await page.locator(".reset-btn:visible").click();
     await page.locator("#dataFile").setInputFiles(fixture("가상100.csv"));
     await page.waitForFunction(
       () => document.querySelectorAll(".post").length === 100,

@@ -9,33 +9,99 @@ export const fields = {
   source: "원문 링크",
   attachment: "첨부 경로/링크",
   id: "원본 ID",
+  comments: "댓글",
 };
+// 열 이름 후보. 띄어쓰기·대소문자·기호 차이는 무시하고 비교한다(headerKey).
+// 실제 패들렛 내보내기 파일의 열 이름은 확인하지 못했으므로(UNVERIFIED) 흔한 표기를 넓게 받아 두고,
+// 못 알아본 열은 화면에서 알려 사용자가 직접 연결하게 한다. 뜻이 겹치는 ‘링크’ 같은 이름은 넣지 않는다.
 const aliases = {
-  title: ["제목", "title", "subject"],
-  body: ["본문", "body", "content", "text", "내용", "bodyhtml"],
-  section: ["섹션", "section", "column", "group"],
-  author: ["작성자", "author", "name"],
-  date: ["작성일", "date", "createdat", "created at"],
-  source: ["원문 링크", "post url", "source", "url", "permalink"],
+  title: ["제목", "title", "subject", "주제", "게시물 제목", "post title"],
+  body: [
+    "본문",
+    "body",
+    "content",
+    "text",
+    "내용",
+    "bodyhtml",
+    "게시물 내용",
+    "본문 내용",
+    "description",
+  ],
+  section: ["섹션", "section", "column", "group", "모둠", "섹션 이름"],
+  author: [
+    "작성자",
+    "author",
+    "name",
+    "글쓴이",
+    "게시자",
+    "작성자 이름",
+    "author name",
+    "posted by",
+  ],
+  date: [
+    "작성일",
+    "date",
+    "created at",
+    "created",
+    "date created",
+    "posted at",
+    "작성 날짜",
+    "작성일시",
+    "작성 시간",
+    "날짜",
+    "게시일",
+    "등록일",
+    "생성일",
+    "생성 날짜",
+    "만든 날짜",
+  ],
+  source: [
+    "원문 링크",
+    "post url",
+    "source",
+    "url",
+    "permalink",
+    "게시물 링크",
+    "게시물 주소",
+    "게시물 url",
+  ],
   attachment: [
     "첨부",
     "첨부파일",
     "첨부 경로/링크",
+    "첨부 링크",
+    "첨부파일 링크",
+    "첨부 자료",
     "attachment",
     "attachments",
     "attachment url",
+    "attachment link",
   ],
   id: ["id", "post id", "게시물 id"],
+  comments: ["댓글", "댓글 내용", "comments", "comment"],
 };
+const headerKey = (h) =>
+  String(h ?? "")
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[\s_\-·./():]+/g, "");
+const aliasKeys = Object.fromEntries(
+  Object.entries(aliases).map(([f, list]) => [f, list.map(headerKey)]),
+);
 export function suggest(headers) {
   return Object.fromEntries(
     Object.keys(fields).map((f) => [
       f,
-      headers.findIndex((h) =>
-        aliases[f].includes(String(h).trim().toLowerCase()),
-      ),
+      headers.findIndex((h) => aliasKeys[f].includes(headerKey(h))),
     ]),
   );
+}
+// 가져올 때 어디에도 연결되지 않아 버려지는 열 이름. 화면 안내에만 쓴다.
+export function unusedColumns(headers, mapping) {
+  const used = new Set(Object.values(mapping).filter((i) => i >= 0));
+  return headers
+    .map((h, i) => (used.has(i) ? "" : String(h ?? "").trim()))
+    .filter(Boolean);
 }
 export function parseCsv(text) {
   text = text.replace(/^\uFEFF/, "");
@@ -199,6 +265,8 @@ export async function readTable(file, encoding = "auto") {
     if (j.schemaVersion !== "1.0" || !Array.isArray(j.posts))
       throw Error("지원 JSON: schemaVersion 1.0 + posts 배열만 허용");
     const rows = [Object.keys(fields)];
+    // 사용자가 직접 고친 정리본은 행 번호에 맞춰 따로 전달해 다시 열 때 되살린다.
+    const edits = {};
     for (const p of j.posts) {
       if (typeof p.bodyOriginal !== "string")
         throw Error("JSON bodyOriginal 문자열 필수");
@@ -219,11 +287,14 @@ export async function readTable(file, encoding = "auto") {
           []
         ).join("\n"),
         p.sourcePostId ?? "",
+        p.commentsOriginal ?? "",
       ]);
+      if (p.organizedEdited === true && typeof p.bodyOrganized === "string")
+        edits[rows.length - 1] = p.bodyOrganized;
     }
     return {
       sourceFile: file.name,
-      sheets: [{ name: "표준 JSON", rows, links: {} }],
+      sheets: [{ name: "표준 JSON", rows, links: {}, edits }],
     };
   }
   throw Error("CSV, XLSX, 표준 JSON만 지원합니다.");
@@ -270,7 +341,8 @@ export function normalize(table, sheetIndex, mapping, assets) {
   for (let r = 1; r < sheet.rows.length; r++) {
     const row = sheet.rows[r];
     if (!row.some((x) => String(x) !== "")) continue;
-    const value = (f) => String(row[mapping[f]] ?? "");
+    const value = (f) =>
+      mapping[f] >= 0 ? String(row[mapping[f]] ?? "") : "";
     const raw = value("body");
     textBytes += utf8(raw).length;
     if (utf8(raw).length > LIMITS.post || textBytes > LIMITS.text)
@@ -295,6 +367,9 @@ export function normalize(table, sheetIndex, mapping, assets) {
       bodyOrganized: organize(plainText(raw)),
       createdAtOriginal: value("date") || null,
       authorOriginal: value("author") || null,
+      // 댓글 열은 원문과 읽기용 텍스트를 함께 보관한다. 문서에 넣을지는 사용자가 고른다(기본 제외).
+      commentsOriginal: value("comments").trim() || null,
+      commentsPlain: plainText(value("comments")).trim() || null,
       sourceUrl:
         sheet.links[r + ":" + mapping.source] || value("source") || null,
       provenance: {
@@ -308,6 +383,13 @@ export function normalize(table, sheetIndex, mapping, assets) {
         ? ["서식 변환 주의: 원문에서 표·수식·삭제 표시 확인"]
         : [],
     };
+    if (typeof sheet.edits?.[r] === "string") {
+      textBytes += utf8(sheet.edits[r]).length;
+      if (utf8(sheet.edits[r]).length > LIMITS.post || textBytes > LIMITS.text)
+        throw Error("본문 크기 예산 초과");
+      p.bodyOrganized = organize(sheet.edits[r]);
+      p.organizedEdited = true;
+    }
     const refs = (
       sheet.links[r + ":" + mapping.attachment] || value("attachment")
     )

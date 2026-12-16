@@ -7,6 +7,7 @@ const fs = require("fs"),
   assert = require("assert");
 // 다른 개발 환경에서는 PLAYWRIGHT_PATH로 Playwright 위치를 지정한다. 앱 실행 의존성이 아니다.
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
+const { openDrawer } = require("./helpers.cjs");
 const root = path.resolve(__dirname, "..");
 const fflate = require("../assets/vendor/fflate-0.8.2.js");
 // 일부 헤드리스 환경은 한글 경로의 파일 선택을 조용히 무시하므로 ASCII 이름의 임시 사본을 쓴다.
@@ -192,8 +193,9 @@ const metric = async (page, id) =>
     await page.locator("#anonymizeAuthors").check();
     assert.match(
       await page.locator("#savePrivacyNote").textContent(),
-      /제목·본문·첨부 파일 안에 적힌 이름은 그대로/,
+      /제목·본문·댓글·첨부 파일 안에 적힌 이름은 그대로/,
     );
+    await openDrawer(page);
     const organized = await page.locator("#organized").textContent();
     assert(organized.includes("작성자: 작성자1") && !organized.includes(REAL));
     await page.locator(".post button").nth(1).click();

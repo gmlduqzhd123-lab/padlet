@@ -47,4 +47,20 @@ async function revealHiddenApiUi(page) {
     });
   });
 }
-module.exports = { chromium, launchOptions, asciiCopy, tmp, revealHiddenApiUi };
+// ‘모아보기’(#original, #organized)는 펼쳐져 있을 때만 내용을 만든다. 시험에서 읽기 전에 펼친다.
+async function openDrawer(page) {
+  await page.evaluate(() => {
+    document.getElementById("organizeDrawer").open = true;
+  });
+  await page.waitForFunction(
+    () => document.getElementById("organized").textContent.length > 0,
+  );
+}
+module.exports = {
+  chromium,
+  launchOptions,
+  asciiCopy,
+  tmp,
+  revealHiddenApiUi,
+  openDrawer,
+};
