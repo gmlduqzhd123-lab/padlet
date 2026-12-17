@@ -285,6 +285,8 @@ fs.writeFileSync(path.join(tmp, "t03.csv"), "﻿" + csvText);
     pass("source text that looks like instructions stays data; fixed prompt template unaffected");
 
     // 저장 전 ZIP 구성 미리 보기는 실제 저장과 같은 목록을 쓴다.
+    // 미리 보기는 ‘표시·저장 옵션’ 안에 있으므로 먼저 옵션을 펼친다.
+    await page.locator("#saveOptions > summary").click();
     await page.locator("#zipPreview > summary").click();
     await page.waitForFunction(
       () => document.querySelectorAll("#zipPreviewFolders li").length > 0,

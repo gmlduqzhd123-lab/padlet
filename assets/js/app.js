@@ -1,11 +1,11 @@
-import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.17";
+import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.18";
 import {
   fields,
   suggest,
   normalize,
   relinkUnresolved,
   unusedColumns,
-} from "./local-import.js?v=2026.12.17";
+} from "./local-import.js?v=2026.12.18";
 import {
   summary,
   documents,
@@ -13,14 +13,14 @@ import {
   makeZip,
   writeFolder,
   authorAliases,
-} from "./export.js?v=2026.12.17";
-import { safeUrl, safeName, utf8, organize, friendly } from "./security.js?v=2026.12.17";
-import { LIMITS } from "./config.js?v=2026.12.17";
+} from "./export.js?v=2026.12.18";
+import { safeUrl, safeName, utf8, organize, friendly } from "./security.js?v=2026.12.18";
+import { LIMITS } from "./config.js?v=2026.12.18";
 import {
   initRewritePrep,
   resetRewritePrep,
   refreshRewritePrep,
-} from "./rewrite-ui.js?v=2026.12.17";
+} from "./rewrite-ui.js?v=2026.12.18";
 
 const $ = (id) => document.getElementById(id);
 let table = null,
@@ -209,6 +209,9 @@ function resetProject() {
   closeDetail(false);
   resetRewritePrep();
   $("zipPreview").open = false;
+  $("saveOptions").open = false;
+  $("filterToggle").setAttribute("aria-expanded", "false");
+  $("filterMore").classList.remove("open");
   $("showAuthor").checked = true;
   $("showDate").checked = true;
   $("anonymizeAuthors").checked = false;
@@ -556,6 +559,8 @@ async function executeLocalImport() {
         `CSV 글자 인코딩을 ${encodingLabel(table.encoding)}(으)로 자동 판별해 읽었습니다. 글자가 깨져 보이면 ‘열 연결·인코딩 고치기’에서 인코딩을 직접 선택하세요.`,
       );
     text("importNote", notes.join(" "));
+    // 안내가 ‘열 연결·인코딩 고치기’를 가리키므로 그 버튼이 든 옵션 메뉴를 펼쳐 둔다.
+    if (notes.length) $("saveOptions").open = true;
     if ($("mappingDialog").open) $("mappingDialog").close();
   } catch (e) {
     announce(e);
@@ -809,7 +814,27 @@ for (const card of document.querySelectorAll(".metric-card")) {
   });
 }
 
-const narrowLayout = () => matchMedia("(max-width: 1024px)").matches;
+// 휴대폰 너비에서는 글을 누르면 상세가 전체 화면으로 열린다. 태블릿부터는 목록과 상세를 나란히 둔다.
+const narrowLayout = () => matchMedia("(max-width: 760px)").matches;
+
+// 좁은 화면에서는 섹션·유형·순서 선택을 접어 두고 버튼으로 펼친다.
+function syncFilterToggle() {
+  const active = ["sectionFilter", "typeFilter", "sortOrder"].filter(
+    (id) => $(id).value,
+  ).length;
+  const open = $("filterToggle").getAttribute("aria-expanded") === "true";
+  text(
+    "filterToggle",
+    (active ? `필터·정렬 (${active}개 적용)` : "필터·정렬") +
+      (open ? " ▴" : " ▾"),
+  );
+}
+$("filterToggle").onclick = () => {
+  const open = $("filterToggle").getAttribute("aria-expanded") !== "true";
+  $("filterToggle").setAttribute("aria-expanded", String(open));
+  $("filterMore").classList.toggle("open", open);
+  syncFilterToggle();
+};
 
 // 정리본을 고치는 중에 다른 곳으로 넘어가면 입력이 사라지므로 한 번 묻는다.
 function discardEditOk() {
@@ -967,7 +992,22 @@ function renderSummary() {
     "savePrivacyNote",
     $("anonymizeAuthors").checked
       ? "작성자 칸은 ‘작성자N’으로 바뀌어 저장됩니다. 제목·본문·댓글·첨부 파일 안에 적힌 이름은 그대로이니 공유 전에 직접 확인하세요."
-      : "저장·복사·인쇄 문서에는 원문과 작성자 이름이 그대로 들어갑니다. 다른 사람과 공유하기 전에 내용을 확인하세요.",
+      : "저장·복사·인쇄 문서에는 원문과 작성자 이름이 그대로 들어갑니다. 다른 사람과 공유하기 전에 내용을 확인하세요. 이름을 가리려면 아래 ‘표시·저장 옵션’을 여세요.",
+  );
+  // 접힌 옵션 메뉴에도 지금 설정이 한눈에 보이게 요약을 적는다.
+  text(
+    "saveOptionsSummary",
+    [
+      $("showAuthor").checked
+        ? $("anonymizeAuthors").checked
+          ? "작성자 이름 가림"
+          : "작성자 표시"
+        : "작성자 숨김",
+      $("showDate").checked ? "작성일 표시" : "작성일 숨김",
+      $("showComments").checked ? "댓글 포함" : "",
+    ]
+      .filter(Boolean)
+      .join(" · "),
   );
 
   const linkedIds = new Set(project.attachments.map((a) => a.assetId));
@@ -1130,6 +1170,7 @@ function renderList() {
         "조건에 맞는 게시물이 없습니다. 검색이나 필터를 변경하세요.",
       ),
     );
+  syncFilterToggle();
   const filtered = visible !== total;
   text("selectAll", filtered ? `보이는 ${visible}개 선택` : "전체 선택");
   text("selectNone", filtered ? `보이는 ${visible}개 해제` : "전체 해제");

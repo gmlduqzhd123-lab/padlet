@@ -8,6 +8,7 @@ const {
   launchOptions,
   asciiCopy,
   openDrawer,
+  openSaveOptions,
 } = require("./helpers.cjs");
 const XLSX = require("../assets/vendor/xlsx-0.20.3.min.js"),
   fflate = require("../assets/vendor/fflate-0.8.2.js");
@@ -418,8 +419,8 @@ const server = http.createServer((req, res) => {
       throw new DOMException("cancel", "AbortError");
     };
     document.getElementById("saveFolder").disabled = false;
-    document.querySelector(".folder-save-details").open = true;
   });
+  await openSaveOptions(page);
   await page.locator("#saveFolder").click();
   await page.waitForFunction(() =>
     document
