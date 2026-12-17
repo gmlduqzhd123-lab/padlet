@@ -15,9 +15,9 @@ import {
   findPrivacyCandidates,
   maskCandidates,
   buildBundle,
-} from "./rewrite-prep.js?v=2026.12.17";
-import { makeZip, createWorkFolder, writeFile } from "./export.js?v=2026.12.17";
-import { safeName, friendly } from "./security.js?v=2026.12.17";
+} from "./rewrite-prep.js?v=2026.12.18";
+import { makeZip, createWorkFolder, writeFile } from "./export.js?v=2026.12.18";
+import { safeName, friendly } from "./security.js?v=2026.12.18";
 
 const SAVE_FAIL =
   "저장하지 못했습니다. 검토 내용은 그대로이니 다시 시도해 주세요.";

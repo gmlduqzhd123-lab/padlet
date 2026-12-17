@@ -34,7 +34,16 @@ async function openDrawer(page) {
     () => document.getElementById("organized").textContent.length > 0,
   );
 }
+// 작성자·작성일 표시, 이름 가리기, 폴더 저장, 파일 미리 보기는 ‘표시·저장 옵션’ 안에 접혀 있다.
+// 사용자가 하듯 제목 줄을 눌러 펼친다(이미 펼쳐져 있으면 그대로 둔다).
+async function openSaveOptions(page) {
+  const open = await page.evaluate(
+    () => document.getElementById("saveOptions").open,
+  );
+  if (!open) await page.locator("#saveOptions > summary").click();
+}
 module.exports = {
+  openSaveOptions,
   chromium,
   launchOptions,
   asciiCopy,
