@@ -2217,3 +2217,101 @@ body.has-project .rewrite-drawer {
 .organized-editor .muted {
   margin: 0 0 8px;
 }
+
+/* ===== 2026-12-17 · 안심하고 쓰기 ===== */
+
+/* 예상하지 못한 오류 안내 띠 */
+.app-error {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 18px;
+  background: #fff4f2;
+  border-bottom: 2px solid #c0392b;
+  color: #5c1a12;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.app-error[hidden] {
+  display: none;
+}
+.app-error-text {
+  min-width: 0;
+}
+.app-error strong {
+  display: block;
+  font-size: 15px;
+}
+.app-error p {
+  margin: 2px 0 0;
+}
+.app-error details {
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+.app-error code {
+  display: block;
+  margin-top: 4px;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+.app-error button {
+  flex: 0 0 auto;
+}
+
+/* 화면 하단 버전 표시 */
+#appVersion {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+/* 손가락으로 누르는 화면(휴대폰·태블릿)에서는 누를 곳을 44px 이상으로 키운다. */
+@media (max-width: 760px), (pointer: coarse) {
+  button,
+  button.sm-btn,
+  .post button,
+  select,
+  summary,
+  .view-pill,
+  .brand {
+    min-height: 44px;
+  }
+  /* 앞쪽의 더 구체적인 규칙(34~42px)을 이기도록 body를 붙인다. */
+  body .install-button,
+  body .reset-btn,
+  body select,
+  input:not([type="checkbox"]):not(.sr-only),
+  .check-pill,
+  .confirm-check,
+  .skip-link,
+  .detail-source-link,
+  .attach-thumb-btn {
+    min-height: 44px;
+  }
+  .attach-thumb-btn {
+    min-width: 44px;
+  }
+  footer a {
+    display: inline-block;
+    padding: 12px 0;
+  }
+  .post button {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  /* 작은 확인란은 감싼 글자 줄 전체를 누를 수 있게 한다. */
+  .post label,
+  #detail label {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+

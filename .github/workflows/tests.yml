@@ -19,6 +19,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Version references are consistent (버전 꼬리표 일치)
+        run: node tools/set-version.cjs --check
+      - name: Version bumped when app files change (앱 파일이 바뀌면 버전도 올렸는지)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE_REF"
+          if git diff --quiet FETCH_HEAD HEAD -- index.html assets; then
+            echo "앱 파일 변경 없음"
+            exit 0
+          fi
+          base=$(git show FETCH_HEAD:assets/js/config.js | grep -o 'APP_VERSION = "[^"]*"' || true)
+          head=$(grep -o 'APP_VERSION = "[^"]*"' assets/js/config.js)
+          echo "base: ${base:-없음} / head: $head"
+          if [ "$base" = "$head" ]; then
+            echo "::error::앱 파일이 바뀌었는데 버전이 그대로입니다. node tools/set-version.cjs <새 버전> 을 실행하세요."
+            exit 1
+          fi
       - name: Install Playwright (시험 도구, 앱 의존성 아님)
         run: |
           npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
@@ -28,7 +47,7 @@ jobs:
           PLAYWRIGHT_PATH: ${{ runner.temp }}/pw/node_modules/playwright
         # pages.cjs는 공개 주소를 대상으로 하므로 배포 뒤에 따로 돌린다.
         run: |
-          for t in run fixes ux2 t03 extras more design; do
+          for t in run fixes ux2 t03 extras more design safe; do
             echo "::group::$t"
             node tests/$t.cjs
             echo "::endgroup::"

@@ -51,6 +51,8 @@ const target =
     assert.equal(await page.locator("#rewritePrep").count(), 1);
     assert.equal(await page.locator("#encoding").inputValue(), "auto");
     assert.equal(await page.locator("#collect, #apiKey").count(), 0);
+    assert.match(await page.locator("#appVersion").textContent(), /^버전 \d{4}\.\d{2}\.\d{2}/);
+    assert.equal(await page.locator("#appError").count(), 1);
     pass("HTTP 200, current version markers and Worker ready");
     const initialRequests = requests.length;
     for (const name of ["가상100.csv", "가상100.xlsx"]) {

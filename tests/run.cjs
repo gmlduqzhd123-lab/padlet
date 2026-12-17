@@ -252,6 +252,12 @@ const server = http.createServer((req, res) => {
     await page.locator("#saveResult").textContent(),
     /다운로드 시작만 확인했으며 디스크 저장 여부/,
   );
+  // 저장 묶음에는 만든 앱 버전이 남아 문의 때 어느 판인지 알 수 있다.
+  assert.match(
+    JSON.parse(fflate.strFromU8(zipped["00_안내와목록/manifest.json"]))
+      .appVersion,
+    /^\d{4}\.\d{2}\.\d{2}/,
+  );
   // 작성자별 글모음은 파일명에 실명을 넣지 않는다.
   assert(zipped["02_줄글정리/작성자별_글모음/작성자_목록.md"]);
   assert(

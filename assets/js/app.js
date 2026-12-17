@@ -1,11 +1,11 @@
-import { warmWorker, localTask, cancelLocal } from "./worker-client.js";
+import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.17";
 import {
   fields,
   suggest,
   normalize,
   relinkUnresolved,
   unusedColumns,
-} from "./local-import.js";
+} from "./local-import.js?v=2026.12.17";
 import {
   summary,
   documents,
@@ -13,14 +13,14 @@ import {
   makeZip,
   writeFolder,
   authorAliases,
-} from "./export.js";
-import { safeUrl, safeName, utf8, organize } from "./security.js";
-import { LIMITS } from "./config.js";
+} from "./export.js?v=2026.12.17";
+import { safeUrl, safeName, utf8, organize, friendly } from "./security.js?v=2026.12.17";
+import { LIMITS } from "./config.js?v=2026.12.17";
 import {
   initRewritePrep,
   resetRewritePrep,
   refreshRewritePrep,
-} from "./rewrite-ui.js";
+} from "./rewrite-ui.js?v=2026.12.17";
 
 const $ = (id) => document.getElementById(id);
 let table = null,
@@ -295,8 +295,13 @@ function setImportStatus(message) {
   text("importStatus", message);
   text("mappingStatus", message);
 }
+// 화면에 보여 줄 오류 문구. 영어로 된 브라우저 오류는 쉬운 안내로 감싼다.
+const READ_FAIL =
+  "파일을 읽지 못했습니다. 파일이 손상되지 않았는지 확인하고 다시 올려 주세요.";
+const SAVE_FAIL =
+  "저장하지 못했습니다. 화면의 자료는 그대로이니 다시 시도해 주세요. 계속되면 다른 저장 방법을 써 보세요.";
 function announce(e) {
-  setImportStatus(e.message || String(e));
+  setImportStatus(friendly(e, READ_FAIL));
 }
 function capabilities() {
   const folder = !!window.showDirectoryPicker && isSecureContext;
@@ -328,9 +333,11 @@ async function addLocalAssets() {
     if (
       assets.reduce((n, f) => n + f.bytes.length, 0) +
         added.reduce((n, f) => n + f.bytes.length, 0) >
-      500 * 1024 * 1024
+      LIMITS.expanded
     )
-      throw Error("전체 파일 바이트 예산 초과");
+      throw Error(
+        "올린 첨부파일 전체가 500MB를 넘습니다. 이번에 고른 파일은 추가하지 않았습니다. 꼭 필요한 파일만 골라 다시 올려 주세요.",
+      );
     for (const file of added) {
       file.id = "F-local-" + crypto.randomUUID();
       assets.push(file);
@@ -350,7 +357,7 @@ async function addLocalAssets() {
           : " · 미연결 첨부 없음"),
     );
   } catch (error) {
-    text("attachAddStatus", error.message || String(error));
+    text("attachAddStatus", friendly(error, READ_FAIL));
   } finally {
     $("supplementalFiles").value = "";
     setBusy(false);
@@ -1594,7 +1601,10 @@ $("printDocBtn").onclick = () => {
     );
     window.print();
   } catch (e) {
-    text("saveResult", e.message);
+    text(
+      "saveResult",
+      friendly(e, "인쇄 문서를 만들지 못했습니다. 다시 시도해 주세요."),
+    );
   }
 };
 // 브라우저 메뉴(Ctrl+P)로 인쇄해도 같은 문서가 나오게 한다.
@@ -1653,7 +1663,7 @@ $("saveZip").onclick = () => {
       `✅ '${a.download}' 다운로드가 시작되었습니다. (포함된 파일 ${files.size}개) 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.`,
     );
   } catch (e) {
-    text("saveResult", e.message);
+    text("saveResult", friendly(e, SAVE_FAIL));
   } finally {
     setBusy(false);
   }
@@ -1683,7 +1693,7 @@ $("saveFolder").onclick = async () => {
       "saveResult",
       e.name === "AbortError"
         ? "폴더 선택이 취소되었습니다. 다시 선택하거나 위의 [📦 ZIP 파일로 바로 다운로드]를 눌러주세요."
-        : e.message,
+        : friendly(e, SAVE_FAIL),
     );
   } finally {
     setBusy(false);
@@ -1706,3 +1716,6 @@ initRewritePrep({
   isBusy: () => busy,
   exportName: () => $("exportName").value.trim(),
 });
+
+// 여기까지 왔으면 화면 코드가 정상적으로 시작된 것이다. app-guard.js가 이 표시를 본다.
+document.documentElement.dataset.appReady = "1";

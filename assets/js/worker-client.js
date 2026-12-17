@@ -17,7 +17,7 @@ function stop(error) {
   failAll(error);
 }
 function start() {
-  const w = new Worker(new URL("./import-worker.js", import.meta.url));
+  const w = new Worker(new URL("./import-worker.js?v=2026.12.17", import.meta.url));
   worker = w;
   ready = new Promise((resolve, reject) => {
     rejectReady = reject;
@@ -36,7 +36,12 @@ function start() {
       data.error ? p.reject(Error(data.error)) : p.resolve(data.result);
     };
     w.onerror = () => {
-      if (worker === w) stop(Error("로컬 처리 Worker 오류"));
+      if (worker === w)
+        stop(
+          Error(
+            "파일을 읽는 중 문제가 생겼습니다. 다시 한 번 올려 주세요. 계속되면 페이지를 새로고침해 주세요.",
+          ),
+        );
     };
   });
   ready.catch(() => {});
@@ -55,5 +60,5 @@ export async function localTask(action, ...args) {
   });
 }
 export function cancelLocal() {
-  stop(Error("로컬 파일 처리 취소 · 기존 자료는 유지됩니다."));
+  stop(Error("파일 읽기를 멈췄습니다. 기존 자료는 그대로입니다."));
 }
