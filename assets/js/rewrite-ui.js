@@ -15,9 +15,12 @@ import {
   findPrivacyCandidates,
   maskCandidates,
   buildBundle,
-} from "./rewrite-prep.js";
-import { makeZip, createWorkFolder, writeFile } from "./export.js";
-import { safeName } from "./security.js";
+} from "./rewrite-prep.js?v=2026.12.17";
+import { makeZip, createWorkFolder, writeFile } from "./export.js?v=2026.12.17";
+import { safeName, friendly } from "./security.js?v=2026.12.17";
+
+const SAVE_FAIL =
+  "저장하지 못했습니다. 검토 내용은 그대로이니 다시 시도해 주세요.";
 
 const $ = (id) => document.getElementById(id);
 const node = (tag, text, className) => {
@@ -307,7 +310,7 @@ async function saveToFolder() {
     $("rewriteStatus").textContent =
       error.name === "AbortError"
         ? "폴더 선택이 취소되었습니다. 검토 내용은 그대로 있습니다."
-        : error.message || String(error);
+        : friendly(error, SAVE_FAIL);
   }
 }
 
@@ -330,7 +333,7 @@ function download() {
       `‘${a.download}’ 다운로드를 시작했습니다. 검토 완료한 글 ${bundle.count}개(${bundle.ids.join(", ")}) · 파일 ${bundle.files.size}개 · 약 ${Math.ceil(bytes / 1024)} KB. ` +
       "원본 첨부·작성자·원문 링크·이름 목록은 넣지 않았습니다. 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저에서 확인하세요.";
   } catch (error) {
-    $("rewriteStatus").textContent = error.message || String(error);
+    $("rewriteStatus").textContent = friendly(error, SAVE_FAIL);
   }
 }
 

@@ -1,5 +1,5 @@
-import { utf8, safeName, csv, escapeHtml } from "./security.js";
-import { LIMITS } from "./config.js";
+import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.17";
+import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.17";
 // Reused bytes are written once; the first selected referencing post owns the path.
 export function attachmentPath(p, asset, refs) {
   const ref = refs.find((a) => a.assetId === asset.id);
@@ -280,6 +280,7 @@ export function finalize(p, assets, files, records, mode) {
       JSON.stringify(
         {
           schemaVersion: "1.0",
+          appVersion: APP_VERSION,
           projectId: p.projectId,
           mode,
           scope: p.coverage.basis,
@@ -298,7 +299,7 @@ export function makeZip(files) {
   for (const b of files.values()) size += b.length;
   if (size > LIMITS.zip)
     throw Error(
-      "ZIP 원본 데이터 100MiB 초과: 파일을 나누거나 폴더 저장을 사용하세요.",
+      `저장할 자료가 ${sizeLabel(LIMITS.zip)}를 넘어 ZIP 하나로 만들 수 없습니다. 저장할 글의 체크를 줄여 나눠 저장하거나, 컴퓨터의 크롬·엣지에서 ‘폴더에 직접 저장’을 이용해 주세요.`,
     );
   const input = Object.create(null);
   for (const [path, bytes] of files) input[path] = bytes;
@@ -350,7 +351,9 @@ export async function createWorkFolder(parent, name) {
       name: candidate,
     };
   }
-  throw Error("새 작업 폴더를 만들 수 없습니다.");
+  throw Error(
+    "같은 이름의 폴더가 이미 여러 개 있어 새 폴더를 만들지 못했습니다. ‘저장 파일 이름’을 바꿔 다시 저장해 주세요.",
+  );
 }
 export async function writeFolder(parent, name, files, p, assets) {
   const created = await createWorkFolder(parent, name);

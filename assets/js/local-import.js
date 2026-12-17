@@ -1,5 +1,19 @@
-import { LIMITS } from "./config.js";
-import { validPath, plainText, organize, safeUrl, utf8 } from "./security.js";
+import { LIMITS } from "./config.js?v=2026.12.17";
+import {
+  validPath,
+  plainText,
+  organize,
+  safeUrl,
+  utf8,
+  sizeLabel,
+  friendly,
+} from "./security.js?v=2026.12.17";
+// Worker가 화면으로 돌려보낼 오류 문구. 영어 오류는 쉬운 안내로 감싼다.
+export const describeError = (error) =>
+  friendly(
+    error,
+    "파일을 읽지 못했습니다. 파일이 손상되지 않았는지 확인하고 다시 올려 주세요.",
+  );
 export const fields = {
   title: "제목",
   body: "본문",
@@ -128,7 +142,10 @@ export function parseCsv(text) {
       cell = "";
     } else cell += c;
   }
-  if (quote) throw Error("CSV 큰따옴표가 닫히지 않았습니다.");
+  if (quote)
+    throw Error(
+      "CSV 파일의 따옴표 짝이 맞지 않아 읽을 수 없습니다. 파일이 중간에 잘렸을 수 있습니다. 패들렛에서 다시 내보내거나 엑셀(XLSX)로 내보내 주세요.",
+    );
   if (cell || row.length) {
     row.push(cell);
     rows.push(row);
@@ -136,8 +153,13 @@ export function parseCsv(text) {
   return rows;
 }
 // Stream decompression: count actual emitted bytes; never use unzipSync on untrusted archives.
-export function unzipChecked(bytes, limits = LIMITS) {
-  if (bytes.length > limits.input) throw Error("ZIP 입력 크기 초과");
+export function unzipChecked(bytes, limits = LIMITS, label = "ZIP 파일") {
+  const broken = `${label}을 열 수 없습니다. 파일이 손상되었거나 내려받다 끊겼을 수 있습니다. 다시 내려받아 올려 주세요.`;
+  const tooMany = `${label} 안의 파일이 너무 많습니다(${limits.entries.toLocaleString("ko-KR")}개까지). 나눠서 올려 주세요.`;
+  if (bytes.length > limits.input)
+    throw Error(
+      `${label}이 너무 큽니다(${sizeLabel(limits.input)}까지). 나눠서 올려 주세요.`,
+    );
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = -1;
   for (let p = bytes.length - 22; p >= Math.max(0, bytes.length - 65557); p--)
@@ -145,14 +167,14 @@ export function unzipChecked(bytes, limits = LIMITS) {
       end = p;
       break;
     }
-  if (end < 0) throw Error("ZIP 중앙 디렉터리 없음");
+  if (end < 0) throw Error(broken);
   const count = view.getUint16(end + 10, true);
-  if (count > limits.entries) throw Error("ZIP 항목 수 초과");
+  if (count > limits.entries) throw Error(tooMany);
   let pos = view.getUint32(end + 16, true);
   const seen = new Set();
   for (let n = 0; n < count; n++) {
     if (pos + 46 > bytes.length || view.getUint32(pos, true) !== 0x02014b50)
-      throw Error("ZIP 디렉터리 오류");
+      throw Error(broken);
     const nameLen = view.getUint16(pos + 28, true),
       extra = view.getUint16(pos + 30, true),
       comment = view.getUint16(pos + 32, true);
@@ -160,18 +182,27 @@ export function unzipChecked(bytes, limits = LIMITS) {
       bytes.subarray(pos + 46, pos + 46 + nameLen),
     );
     validPath(name.replace(/\/$/, ""));
-    if (seen.has(name.normalize("NFC"))) throw Error("ZIP 중복 경로");
+    if (seen.has(name.normalize("NFC")))
+      throw Error(
+        `${label} 안에 같은 이름의 파일이 두 번 들어 있어 열 수 없습니다. 압축을 다시 만들어 올려 주세요.`,
+      );
     seen.add(name.normalize("NFC"));
-    if (view.getUint16(pos + 8, true) & 1) throw Error("암호화 ZIP 미지원");
+    if (view.getUint16(pos + 8, true) & 1)
+      throw Error(
+        `암호가 걸린 ${label}은 열 수 없습니다. 암호를 풀고 다시 올려 주세요.`,
+      );
     const mode = view.getUint32(pos + 38, true) >>> 16;
-    if ((mode & 0xf000) === 0xa000) throw Error("ZIP 심볼릭 링크 차단");
+    if ((mode & 0xf000) === 0xa000)
+      throw Error(
+        `${label} 안에 바로가기(링크) 파일이 있어 안전을 위해 열지 않았습니다. 일반 파일만 담아 다시 압축해 주세요.`,
+      );
     pos += 46 + nameLen + extra + comment;
   }
   const files = [];
   let total = 0,
     items = 0;
   const unzip = new fflate.Unzip((file) => {
-    if (++items > limits.entries) throw Error("ZIP 항목 수 초과");
+    if (++items > limits.entries) throw Error(tooMany);
     const path = validPath(file.name.replace(/\/$/, ""));
     const chunks = [];
     let size = 0;
@@ -180,7 +211,9 @@ export function unzipChecked(bytes, limits = LIMITS) {
       size += data.length;
       total += data.length;
       if (size > limits.file || total > limits.expanded)
-        throw Error("ZIP 실제 해제 바이트 예산 초과");
+        throw Error(
+          `${label}의 압축을 풀면 용량이 너무 큽니다(파일 하나 ${sizeLabel(limits.file)}, 전체 ${sizeLabel(limits.expanded)}까지). 나눠서 올려 주세요.`,
+        );
       chunks.push(data);
       if (final && !file.name.endsWith("/")) {
         const content = new Uint8Array(size);
@@ -219,7 +252,10 @@ export function decodeCsv(bytes, encoding = "auto") {
   );
 }
 export async function readTable(file, encoding = "auto") {
-  if (file.size > LIMITS.input) throw Error("입력 파일 100MiB 초과");
+  if (file.size > LIMITS.input)
+    throw Error(
+      `게시물 파일이 너무 큽니다(${sizeLabel(LIMITS.input)}까지). 패들렛에서 보드를 나눠 내보낸 뒤 올려 주세요.`,
+    );
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (/\.csv$/i.test(file.name)) {
     const decoded = decodeCsv(bytes, encoding);
@@ -231,13 +267,20 @@ export async function readTable(file, encoding = "auto") {
     };
   }
   if (/\.xlsx$/i.test(file.name)) {
-    unzipChecked(bytes);
-    const wb = XLSX.read(bytes, {
-      type: "array",
-      cellDates: false,
-      cellFormula: false,
-      cellHTML: false,
-    });
+    unzipChecked(bytes, LIMITS, "엑셀 파일");
+    let wb;
+    try {
+      wb = XLSX.read(bytes, {
+        type: "array",
+        cellDates: false,
+        cellFormula: false,
+        cellHTML: false,
+      });
+    } catch {
+      throw Error(
+        "엑셀 파일을 읽을 수 없습니다. 파일이 손상되었거나 엑셀(.xlsx) 형식이 아닐 수 있습니다. 패들렛에서 다시 내보내 올려 주세요.",
+      );
+    }
     return {
       sourceFile: file.name,
       sheets: wb.SheetNames.map((name) => {
@@ -261,15 +304,22 @@ export async function readTable(file, encoding = "auto") {
     };
   }
   if (/\.json$/i.test(file.name)) {
-    const j = JSON.parse(new TextDecoder().decode(bytes));
-    if (j.schemaVersion !== "1.0" || !Array.isArray(j.posts))
-      throw Error("지원 JSON: schemaVersion 1.0 + posts 배열만 허용");
+    const notOurs =
+      "이 JSON 파일은 열 수 없습니다. 이 앱으로 저장한 폴더·ZIP 안의 ‘01_원문/원문데이터.json’만 다시 열 수 있습니다.";
+    let j;
+    try {
+      j = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      throw Error(notOurs);
+    }
+    if (j?.schemaVersion !== "1.0" || !Array.isArray(j.posts))
+      throw Error(notOurs);
     const rows = [Object.keys(fields)];
     // 사용자가 직접 고친 정리본은 행 번호에 맞춰 따로 전달해 다시 열 때 되살린다.
     const edits = {};
     for (const p of j.posts) {
       if (typeof p.bodyOriginal !== "string")
-        throw Error("JSON bodyOriginal 문자열 필수");
+        throw Error(notOurs);
       rows.push([
         p.titleOriginal ?? "",
         p.bodyOriginal,
@@ -297,22 +347,45 @@ export async function readTable(file, encoding = "auto") {
       sheets: [{ name: "표준 JSON", rows, links: {}, edits }],
     };
   }
-  throw Error("CSV, XLSX, 표준 JSON만 지원합니다.");
+  // 잘못된 종류의 파일을 올렸을 때는 무엇을 올려야 하는지까지 알려 준다.
+  const howTo =
+    "패들렛 [공유 → 내보내기]에서 ‘엑셀(XLSX)’ 또는 ‘CSV’로 저장한 파일을 올려 주세요.";
+  if (/\.(pdf|png|jpe?g|gif|webp|heic)$/i.test(file.name))
+    throw Error(
+      `PDF·이미지로 내보낸 파일에서는 글을 읽어 올 수 없습니다. ${howTo}`,
+    );
+  if (/\.xls$/i.test(file.name))
+    throw Error(
+      "옛 엑셀(.xls) 형식은 열 수 없습니다. 엑셀에서 ‘다른 이름으로 저장’으로 .xlsx로 바꿔 올려 주세요.",
+    );
+  if (/\.zip$/i.test(file.name))
+    throw Error(
+      `ZIP 파일은 아래 ‘첨부 ZIP · 파일 추가’ 칸에 올려 주세요. 이 칸에는 게시물 파일을 올립니다. ${howTo}`,
+    );
+  throw Error(`이 파일 형식은 열 수 없습니다. ${howTo}`);
 }
 export async function readAssets(inputs) {
   const assets = [];
   let total = 0;
   for (const file of inputs) {
-    if (file.size > LIMITS.input) throw Error("첨부 입력 크기 초과");
+    if (file.size > LIMITS.input)
+      throw Error(
+        `첨부파일 ‘${file.name}’이 너무 큽니다(${sizeLabel(LIMITS.input)}까지). 나눠서 올려 주세요.`,
+      );
     const bytes = new Uint8Array(await file.arrayBuffer());
     const list = /\.zip$/i.test(file.name)
       ? unzipChecked(bytes)
       : [{ path: validPath(file.name), bytes }];
     for (const a of list) {
-      if (a.bytes.length > LIMITS.file) throw Error("개별 첨부 50MiB 초과");
+      if (a.bytes.length > LIMITS.file)
+        throw Error(
+          `첨부파일 ‘${a.path}’이 ${sizeLabel(LIMITS.file)}를 넘어 올릴 수 없습니다. 이 파일은 빼고 다시 올려 주세요.`,
+        );
       total += a.bytes.length;
       if (total > LIMITS.expanded || assets.length >= LIMITS.entries)
-        throw Error("첨부 총 예산 초과");
+        throw Error(
+          `첨부파일이 너무 크거나 많습니다(전체 ${sizeLabel(LIMITS.expanded)}, ${LIMITS.entries.toLocaleString("ko-KR")}개까지). 나눠서 올려 주세요.`,
+        );
       assets.push({
         ...a,
         id: "F-" + String(assets.length + 1).padStart(4, "0"),
@@ -337,7 +410,9 @@ export function normalize(table, sheetIndex, mapping, assets) {
     sections = [];
   let textBytes = 0;
   if (mapping.body < 0 && mapping.title < 0 && mapping.attachment < 0)
-    throw Error("본문, 제목 또는 첨부 열을 연결해 주세요.");
+    throw Error(
+      "제목·본문·첨부 가운데 적어도 하나는 어느 열인지 골라 주세요.",
+    );
   for (let r = 1; r < sheet.rows.length; r++) {
     const row = sheet.rows[r];
     if (!row.some((x) => String(x) !== "")) continue;
@@ -346,7 +421,9 @@ export function normalize(table, sheetIndex, mapping, assets) {
     const raw = value("body");
     textBytes += utf8(raw).length;
     if (utf8(raw).length > LIMITS.post || textBytes > LIMITS.text)
-      throw Error("본문 크기 예산 초과");
+      throw Error(
+        `글이 너무 깁니다(글 하나 ${sizeLabel(LIMITS.post)}, 전체 ${sizeLabel(LIMITS.text)}까지). 보드를 나눠 내보낸 뒤 올려 주세요.`,
+      );
     const sectionName = value("section");
     let section = sections.find((s) => s.name === sectionName);
     if (!section) {
@@ -386,7 +463,9 @@ export function normalize(table, sheetIndex, mapping, assets) {
     if (typeof sheet.edits?.[r] === "string") {
       textBytes += utf8(sheet.edits[r]).length;
       if (utf8(sheet.edits[r]).length > LIMITS.post || textBytes > LIMITS.text)
-        throw Error("본문 크기 예산 초과");
+        throw Error(
+        `글이 너무 깁니다(글 하나 ${sizeLabel(LIMITS.post)}, 전체 ${sizeLabel(LIMITS.text)}까지). 보드를 나눠 내보낸 뒤 올려 주세요.`,
+      );
       p.bodyOrganized = organize(sheet.edits[r]);
       p.organizedEdited = true;
     }
