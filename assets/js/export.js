@@ -1,5 +1,5 @@
-import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.18-7";
-import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.18-7";
+import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.18-8";
+import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.18-8";
 // Reused bytes are written once; the first selected referencing post owns the path.
 export function attachmentPath(p, asset, refs) {
   const ref = refs.find((a) => a.assetId === asset.id);

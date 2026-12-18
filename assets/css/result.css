@@ -673,10 +673,12 @@
 }
 
 @media (min-width: 761px) and (max-width: 1024px) {
-  /* 태블릿: 버튼 4개를 한 줄에 같은 너비로 */
+  /* 태블릿: 버튼 5개를 한 줄에 같은 너비로 */
   .result-main-buttons {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    /* 두 줄이 된 버튼과 한 줄인 버튼의 높이를 맞춘다 */
+    align-items: stretch;
     gap: 8px;
   }
 
@@ -689,9 +691,9 @@
 }
 
 @media (max-width: 760px) {
-  /* 휴대폰: ZIP 한 줄, 그 아래 복사·인쇄·이어하기 저장을 세 칸으로 */
+  /* 휴대폰: ZIP 한 줄, 그 아래 복사·인쇄·워드·이어하기 저장을 두 칸씩 두 줄로 */
   .result-main-buttons {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .result-main-buttons button:not(#saveZip):not(.reset-btn) {

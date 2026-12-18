@@ -7,12 +7,12 @@ import {
   rosterText,
   statusLabel,
   kindNote,
-} from "./roster.js?v=2026.12.18-7";
-import { csv, safeName, utf8 } from "./security.js?v=2026.12.18-7";
-import { S } from "./ui-state.js?v=2026.12.18-7";
-import { $, text, node, copyTextWithFeedback, download } from "./ui-dom.js?v=2026.12.18-7";
-import { renderViewOnly, showOnlyPosts } from "./ui-list.js?v=2026.12.18-7";
-import { refreshFolio } from "./ui-folio.js?v=2026.12.18-7";
+} from "./roster.js?v=2026.12.18-8";
+import { csv, safeName, utf8 } from "./security.js?v=2026.12.18-8";
+import { S } from "./ui-state.js?v=2026.12.18-8";
+import { $, text, node, copyTextWithFeedback, download } from "./ui-dom.js?v=2026.12.18-8";
+import { renderViewOnly, showOnlyPosts } from "./ui-list.js?v=2026.12.18-8";
+import { refreshFolio } from "./ui-folio.js?v=2026.12.18-8";
 
 // ‘명단과 대조하기’를 누른 뒤에만 값이 있다.
 let roster = null,

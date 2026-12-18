@@ -1,12 +1,12 @@
 // 문집 만들기 화면. 체크한 글을 표지·머리말·차례·묶음으로 엮어 인쇄 창을 연다. 뼈대 계산은 book.js가 한다.
 // 파일을 만들거나 어디로 보내지 않는다. 인쇄·PDF 저장 여부는 브라우저 인쇄 창에서 사용자가 정한다.
-import { BOOK_DEFAULTS, cleanBook, bookModel, bookOutline } from "./book.js?v=2026.12.18-7";
-import { friendly } from "./security.js?v=2026.12.18-7";
-import { S } from "./ui-state.js?v=2026.12.18-7";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-7";
-import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-7";
-import { setBusy } from "./ui-project.js?v=2026.12.18-7";
-import { clearCustomPrint, startCustomPrint, linkedImages, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-7";
+import { BOOK_DEFAULTS, cleanBook, bookModel, bookOutline } from "./book.js?v=2026.12.18-8";
+import { friendly } from "./security.js?v=2026.12.18-8";
+import { S } from "./ui-state.js?v=2026.12.18-8";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-8";
+import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-8";
+import { setBusy } from "./ui-project.js?v=2026.12.18-8";
+import { clearCustomPrint, startCustomPrint, linkedImages, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-8";
 
 const FIELDS = ["bookTitle", "bookSubtitle", "bookEditor", "bookDate", "bookPreface"];
 const CHOICES = ["bookGroup", "bookBreak", "bookToc", "bookImages", "bookLarge"];
@@ -55,7 +55,8 @@ export function resetBook() {
   $("bookOutline").replaceChildren();
 }
 
-function currentModel() {
+// 지금 화면의 설정과 체크한 글로 만든 문집 뼈대. 워드 저장(ui-word)도 같은 것을 쓴다.
+export function bookNow() {
   const settings = bookState();
   const view = options();
   const posts = orderedPosts($("sortOrder").value).filter((p) => p.selected);
@@ -76,7 +77,7 @@ function currentModel() {
 // 화면의 요약과 차례 미리 보기. 접이식 메뉴가 열려 있을 때만 그린다.
 export function refreshBook() {
   if (!S.project) return;
-  const { settings, model } = currentModel();
+  const { settings, model } = bookNow();
   text("bookBrief", model.pieces ? `· 글 ${model.pieces}편` : "");
   if (!$("bookDrawer").open) return;
   const outline = $("bookOutline");
@@ -123,7 +124,7 @@ function outlineItem(line) {
 
 // 인쇄 전용 문서를 만든다. 글자는 모두 textContent로 넣는다(원문은 믿지 않는 자료다).
 function buildBook() {
-  const { settings, model } = currentModel();
+  const { settings, model } = bookNow();
   const doc = startCustomPrint("book", `book-doc book-break-${settings.breaks}` + (settings.large ? " book-large" : ""));
 
   const cover = node("section");

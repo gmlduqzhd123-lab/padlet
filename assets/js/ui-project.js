@@ -1,16 +1,16 @@
 // 작업 한 건의 시작과 끝: 결과 화면으로 넘어가기, 처음으로 되돌리기, 처리 중 잠금.
-import { resetRewritePrep, refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-7";
-import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-7";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-7";
-import { render } from "./ui-list.js?v=2026.12.18-7";
-import { closeDetail, clearDetailBlobs } from "./ui-detail.js?v=2026.12.18-7";
-import { forgetDocs } from "./ui-docs.js?v=2026.12.18-7";
-import { clearSplit } from "./ui-save.js?v=2026.12.18-7";
-import { cancelAutoImport } from "./ui-import.js?v=2026.12.18-7";
-import { resetRoster } from "./ui-roster.js?v=2026.12.18-7";
-import { resetBook } from "./ui-book.js?v=2026.12.18-7";
-import { resetFolio } from "./ui-folio.js?v=2026.12.18-7";
-import { resetBoards } from "./ui-boards.js?v=2026.12.18-7";
+import { resetRewritePrep, refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-8";
+import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-8";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-8";
+import { render } from "./ui-list.js?v=2026.12.18-8";
+import { closeDetail, clearDetailBlobs } from "./ui-detail.js?v=2026.12.18-8";
+import { forgetDocs } from "./ui-docs.js?v=2026.12.18-8";
+import { clearSplit } from "./ui-save.js?v=2026.12.18-8";
+import { cancelAutoImport } from "./ui-import.js?v=2026.12.18-8";
+import { resetRoster } from "./ui-roster.js?v=2026.12.18-8";
+import { resetBook } from "./ui-book.js?v=2026.12.18-8";
+import { resetFolio } from "./ui-folio.js?v=2026.12.18-8";
+import { resetBoards } from "./ui-boards.js?v=2026.12.18-8";
 
 // 열 연결·인코딩 설정 묶음은 시작 화면의 접이식 메뉴에 있다가, 결과 화면에서는 대화상자로 옮겨 다시 쓴다.
 export function placeImportControls(inDialog) {
@@ -188,9 +188,12 @@ export function setBusy(value) {
     "typeFilter",
     "sortOrder",
     "printDocBtn",
+    "saveDocx",
     "bookPrint",
+    "bookDocx",
     "folioPrint",
     "folioZip",
+    "folioDocx",
     "boardsAdd",
     "rewriteBuild",
     "openMapping",
