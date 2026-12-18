@@ -1,12 +1,13 @@
 // 작업 한 건의 시작과 끝: 결과 화면으로 넘어가기, 처음으로 되돌리기, 처리 중 잠금.
-import { resetRewritePrep, refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-3";
-import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-3";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-3";
-import { render } from "./ui-list.js?v=2026.12.18-3";
-import { closeDetail, clearDetailBlobs } from "./ui-detail.js?v=2026.12.18-3";
-import { forgetDocs } from "./ui-docs.js?v=2026.12.18-3";
-import { clearSplit } from "./ui-save.js?v=2026.12.18-3";
-import { cancelAutoImport } from "./ui-import.js?v=2026.12.18-3";
+import { resetRewritePrep, refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-4";
+import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-4";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-4";
+import { render } from "./ui-list.js?v=2026.12.18-4";
+import { closeDetail, clearDetailBlobs } from "./ui-detail.js?v=2026.12.18-4";
+import { forgetDocs } from "./ui-docs.js?v=2026.12.18-4";
+import { clearSplit } from "./ui-save.js?v=2026.12.18-4";
+import { cancelAutoImport } from "./ui-import.js?v=2026.12.18-4";
+import { resetRoster } from "./ui-roster.js?v=2026.12.18-4";
 
 // 열 연결·인코딩 설정 묶음은 시작 화면의 접이식 메뉴에 있다가, 결과 화면에서는 대화상자로 옮겨 다시 쓴다.
 export function placeImportControls(inDialog) {
@@ -37,6 +38,7 @@ export function installProject(next, nextAssets = [], sampleFlag = false) {
   S.editingPostId = null;
   S.workHints = new Map();
   S.workAssets = [];
+  S.onlyPosts = null;
   closeDetail(false);
   resetRewritePrep();
   $("sortOrder").value = "";
@@ -78,6 +80,8 @@ export function resetProject() {
   S.quickFilter = "all";
   S.workHints = new Map();
   S.workAssets = [];
+  S.onlyPosts = null;
+  resetRoster();
   clearSplit();
   document.body.classList.remove("has-project");
   if ($("resultScreen")) $("resultScreen").hidden = true;

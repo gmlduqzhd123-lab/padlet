@@ -52,6 +52,7 @@
   .confirm-check,
   .skip-link,
   .detail-source-link,
+  .link-btn,
   .attach-thumb-btn {
     min-height: 44px;
   }
@@ -92,6 +93,7 @@
   select,
   textarea,
   .rewrite-drawer textarea,
+  .roster-drawer textarea,
   .organized-editor textarea {
     font-size: 16px;
   }
