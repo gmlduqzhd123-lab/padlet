@@ -1,15 +1,16 @@
 // 작업 한 건의 시작과 끝: 결과 화면으로 넘어가기, 처음으로 되돌리기, 처리 중 잠금.
-import { resetRewritePrep, refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-6";
-import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-6";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-6";
-import { render } from "./ui-list.js?v=2026.12.18-6";
-import { closeDetail, clearDetailBlobs } from "./ui-detail.js?v=2026.12.18-6";
-import { forgetDocs } from "./ui-docs.js?v=2026.12.18-6";
-import { clearSplit } from "./ui-save.js?v=2026.12.18-6";
-import { cancelAutoImport } from "./ui-import.js?v=2026.12.18-6";
-import { resetRoster } from "./ui-roster.js?v=2026.12.18-6";
-import { resetBook } from "./ui-book.js?v=2026.12.18-6";
-import { resetFolio } from "./ui-folio.js?v=2026.12.18-6";
+import { resetRewritePrep, refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-7";
+import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-7";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-7";
+import { render } from "./ui-list.js?v=2026.12.18-7";
+import { closeDetail, clearDetailBlobs } from "./ui-detail.js?v=2026.12.18-7";
+import { forgetDocs } from "./ui-docs.js?v=2026.12.18-7";
+import { clearSplit } from "./ui-save.js?v=2026.12.18-7";
+import { cancelAutoImport } from "./ui-import.js?v=2026.12.18-7";
+import { resetRoster } from "./ui-roster.js?v=2026.12.18-7";
+import { resetBook } from "./ui-book.js?v=2026.12.18-7";
+import { resetFolio } from "./ui-folio.js?v=2026.12.18-7";
+import { resetBoards } from "./ui-boards.js?v=2026.12.18-7";
 
 // 열 연결·인코딩 설정 묶음은 시작 화면의 접이식 메뉴에 있다가, 결과 화면에서는 대화상자로 옮겨 다시 쓴다.
 export function placeImportControls(inDialog) {
@@ -46,19 +47,26 @@ export function installProject(next, nextAssets = [], sampleFlag = false) {
   $("sortOrder").value = "";
   $("anonymizeAuthors").checked = false;
   $("showComments").checked = false;
-  $("sectionFilter").replaceChildren(node("option", "📂 모든 섹션(모둠)"));
-  $("sectionFilter").firstChild.value = "";
-  for (const s of S.project.sections) {
-    const o = node("option", s.name || "섹션 없음");
-    o.value = s.id;
-    $("sectionFilter").append(o);
-  }
+  fillSectionFilter();
   $("search").value = "";
   $("typeFilter").value = "";
   text("saveResult", "");
   text("attachAddStatus", "");
   showResultView();
   render();
+}
+
+// 섹션 고르기 목록을 지금 자료의 섹션으로 다시 채운다. 고른 섹션이 그대로 있으면 유지한다.
+export function fillSectionFilter(keep = false) {
+  const chosen = keep ? $("sectionFilter").value : "";
+  $("sectionFilter").replaceChildren(node("option", "📂 모든 섹션(모둠)"));
+  $("sectionFilter").firstChild.value = "";
+  for (const s of S.project?.sections || []) {
+    const o = node("option", s.name || "섹션 없음");
+    o.value = s.id;
+    $("sectionFilter").append(o);
+  }
+  $("sectionFilter").value = [...$("sectionFilter").options].some((o) => o.value === chosen) ? chosen : "";
 }
 
 export function resetProject() {
@@ -86,6 +94,7 @@ export function resetProject() {
   resetRoster();
   resetBook();
   resetFolio();
+  resetBoards();
   clearSplit();
   document.body.classList.remove("has-project");
   if ($("resultScreen")) $("resultScreen").hidden = true;
@@ -142,8 +151,7 @@ export function resetProject() {
   $("printDoc").replaceChildren();
   $("sortOrder").value = "";
   $("encoding").value = "auto";
-  $("sectionFilter").replaceChildren(node("option", "📂 모든 섹션(모둠)"));
-  $("sectionFilter").firstChild.value = "";
+  fillSectionFilter();
   $("search").value = "";
   $("typeFilter").value = "";
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -183,6 +191,7 @@ export function setBusy(value) {
     "bookPrint",
     "folioPrint",
     "folioZip",
+    "boardsAdd",
     "rewriteBuild",
     "openMapping",
   ])

@@ -1,5 +1,5 @@
-import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.18-6";
-import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.18-6";
+import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.18-7";
+import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.18-7";
 // Reused bytes are written once; the first selected referencing post owns the path.
 export function attachmentPath(p, asset, refs) {
   const ref = refs.find((a) => a.assetId === asset.id);
@@ -244,6 +244,9 @@ export function documents(p, assets, options = {}) {
       "이며 전체 보드 수집은 미확인입니다. 원문/정리본/첨부/미확보 목록을 구분합니다. ZIP packed는 ZIP 포함 확인이며 디스크 저장 확인이 아닙니다. HTML·SVG·스크립트·실행파일 첨부는 보관만 하며 앱에서 실행하지 않았습니다." +
       (aliases
         ? "\n작성자 가리기: 모든 문서와 목록의 작성자 칸을 ‘작성자N’으로 바꿔 저장했습니다. 제목·본문·댓글·첨부 파일 안에 적힌 이름은 바꾸지 않았으니 공유 전에 직접 확인하세요. 이름 대응표는 저장하지 않았습니다."
+        : "") +
+      (p.boards?.length > 1
+        ? `\n여러 보드 합침: 보드 ${p.boards.length}개(${p.boards.map((b) => b.title).join(", ")})를 올린 순서대로 이은 자료입니다. 섹션 이름 앞의 ‘보드 이름 ›’이 어느 보드의 글인지 알려 주고, 글마다 ‘원문 위치’에 원래 파일 이름과 줄 번호가 있습니다.`
         : "") +
       (options.orderLabel
         ? `\n글모음 순서: 전체·섹션별·작성자별 글모음은 화면에서 고른 ‘${options.orderLabel}’ 순서입니다. 원문데이터.json과 게시물목록.csv는 원본 순서입니다.`
