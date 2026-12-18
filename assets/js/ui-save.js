@@ -1,4 +1,4 @@
-// 저장: ZIP(큰 자료는 나눠 받기), 작업 이어하기 파일, 폴더에 직접 저장, 인쇄 · PDF.
+// 저장: ZIP(큰 자료는 나눠 받기), 작업 이어하기 파일, 폴더에 직접 저장, 인쇄 · PDF. 워드 저장은 ui-word가 맡는다.
 import {
   documents,
   finalize,
@@ -8,21 +8,21 @@ import {
   splitPlan,
   makePartZip,
   workFile,
-} from "./export.js?v=2026.12.18-7";
-import { safeName, friendly, sizeLabel } from "./security.js?v=2026.12.18-7";
-import { LIMITS } from "./config.js?v=2026.12.18-7";
-import { S } from "./ui-state.js?v=2026.12.18-7";
-import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-7";
+} from "./export.js?v=2026.12.18-8";
+import { safeName, friendly, sizeLabel } from "./security.js?v=2026.12.18-8";
+import { LIMITS } from "./config.js?v=2026.12.18-8";
+import { S } from "./ui-state.js?v=2026.12.18-8";
+import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-8";
 import {
   orderedPosts,
   options,
   shownAuthor,
   getExportBaseName,
   checkSave,
-} from "./ui-view.js?v=2026.12.18-7";
-import { setBusy } from "./ui-project.js?v=2026.12.18-7";
-import { bookState } from "./ui-book.js?v=2026.12.18-7";
-import { folioState } from "./ui-folio.js?v=2026.12.18-7";
+} from "./ui-view.js?v=2026.12.18-8";
+import { setBusy } from "./ui-project.js?v=2026.12.18-8";
+import { bookState } from "./ui-book.js?v=2026.12.18-8";
+import { folioState } from "./ui-folio.js?v=2026.12.18-8";
 
 const SAVE_FAIL =
   "저장하지 못했습니다. 화면의 자료는 그대로이니 다시 시도해 주세요. 계속되면 다른 저장 방법을 써 보세요.";
@@ -31,50 +31,64 @@ let splitState = null;
 
 // 인쇄 · PDF 저장: 체크한 글의 정리본을 인쇄 전용 문서로 만든 뒤 브라우저 인쇄 창을 연다.
 // 원격 요청이나 파일 저장은 하지 않으며, PDF 저장 여부는 브라우저 인쇄 창에서 사용자가 정한다.
+// 글모음의 뼈대. 인쇄 문서와 워드 문서(ui-word)가 같은 내용을 쓴다.
+// 돌려주는 값: { title, basis, pieces:[{ title, meta, body, comments, attach }] }
+export function printModel() {
+  const posts = orderedPosts($("sortOrder").value).filter((p) => p.selected);
+  const opts = options();
+  return {
+    title: $("exportName").value.trim() || "패들렛 글 모음",
+    basis: `내보내기 파일 기준 · 게시물 ${posts.length}개`,
+    pieces: posts.map((p) => {
+      const sectionName =
+        S.project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
+      const meta = [`섹션: ${sectionName}`];
+      if (opts.author)
+        meta.push(`작성자: ${shownAuthor(p) || "원본에 정보 없음"}`);
+      if (opts.date)
+        meta.push(`작성일: ${p.createdAtOriginal || "원본에 정보 없음"}`);
+      const names = S.project.attachments
+        .filter((a) => a.postIds.includes(p.id))
+        .map((a) => a.originalName || a.reference);
+      return {
+        title: p.titleOriginal || "[제목 없음]",
+        meta: meta.join(" · "),
+        body: p.bodyOrganized || "[본문 없음]",
+        comments: opts.comments && p.commentsPlain ? "댓글:\n" + p.commentsPlain : "",
+        attach: names.length ? "첨부: " + names.join(", ") : "",
+      };
+    }),
+  };
+}
 function buildPrintDoc() {
   const doc = $("printDoc");
   doc.replaceChildren();
   doc.className = "print-doc";
   S.printMode = null;
   if (!S.project) return 0;
-  const posts = orderedPosts($("sortOrder").value).filter((p) => p.selected);
-  const opts = options();
-  const basis = "내보내기 파일 기준";
-  doc.append(
-    node("h1", $("exportName").value.trim() || "패들렛 글 모음"),
-    node("p", `${basis} · 게시물 ${posts.length}개`),
-  );
+  const model = printModel();
+  doc.append(node("h1", model.title), node("p", model.basis));
   doc.lastChild.className = "print-basis";
-  for (const p of posts) {
+  for (const p of model.pieces) {
     const article = node("article");
-    const sectionName =
-      S.project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
-    const meta = [`섹션: ${sectionName}`];
-    if (opts.author)
-      meta.push(`작성자: ${shownAuthor(p) || "원본에 정보 없음"}`);
-    if (opts.date)
-      meta.push(`작성일: ${p.createdAtOriginal || "원본에 정보 없음"}`);
-    const metaP = node("p", meta.join(" · "));
+    const metaP = node("p", p.meta);
     metaP.className = "print-meta";
-    const body = node("div", p.bodyOrganized || "[본문 없음]");
+    const body = node("div", p.body);
     body.className = "print-body";
-    article.append(node("h2", p.titleOriginal || "[제목 없음]"), metaP, body);
-    if (opts.comments && p.commentsPlain) {
-      const comments = node("div", "댓글:\n" + p.commentsPlain);
+    article.append(node("h2", p.title), metaP, body);
+    if (p.comments) {
+      const comments = node("div", p.comments);
       comments.className = "print-body print-comments";
       article.append(comments);
     }
-    const names = S.project.attachments
-      .filter((a) => a.postIds.includes(p.id))
-      .map((a) => a.originalName || a.reference);
-    if (names.length) {
-      const attach = node("p", "첨부: " + names.join(", "));
+    if (p.attach) {
+      const attach = node("p", p.attach);
       attach.className = "print-meta";
       article.append(attach);
     }
     doc.append(article);
   }
-  return posts.length;
+  return model.pieces.length;
 }
 $("printDocBtn").onclick = () => {
   if (S.busy) return;

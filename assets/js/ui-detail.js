@@ -1,7 +1,7 @@
 // 글 한 건의 상세: 정리본·원문 보기, 정리본 고치기, 첨부 미리보기와 수동 연결.
-import { safeUrl, utf8, organize } from "./security.js?v=2026.12.18-7";
-import { LIMITS } from "./config.js?v=2026.12.18-7";
-import { S } from "./ui-state.js?v=2026.12.18-7";
+import { safeUrl, utf8, organize } from "./security.js?v=2026.12.18-8";
+import { LIMITS } from "./config.js?v=2026.12.18-8";
+import { S } from "./ui-state.js?v=2026.12.18-8";
 import {
   $,
   text,
@@ -9,10 +9,10 @@ import {
   narrowLayout,
   formatBytes,
   copyTextWithFeedback,
-} from "./ui-dom.js?v=2026.12.18-7";
-import { formatPostOrganized } from "./ui-view.js?v=2026.12.18-7";
-import { render } from "./ui-list.js?v=2026.12.18-7";
-import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-7";
+} from "./ui-dom.js?v=2026.12.18-8";
+import { formatPostOrganized } from "./ui-view.js?v=2026.12.18-8";
+import { render } from "./ui-list.js?v=2026.12.18-8";
+import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-8";
 
 let detailViewMode = "organized";
 // 상세에 띄운 첨부 이미지의 임시 주소. 다시 그릴 때마다 풀어 준다.

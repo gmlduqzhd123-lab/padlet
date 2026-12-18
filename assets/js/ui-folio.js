@@ -10,18 +10,18 @@ import {
   folioHtml,
   folioWeight,
   folioPackage,
-} from "./folio.js?v=2026.12.18-7";
-import { LIMITS } from "./config.js?v=2026.12.18-7";
-import { friendly, safeName, sizeLabel, utf8 } from "./security.js?v=2026.12.18-7";
-import { makeZip } from "./export.js?v=2026.12.18-7";
-import { S } from "./ui-state.js?v=2026.12.18-7";
-import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-7";
-import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-7";
-import { setBusy } from "./ui-project.js?v=2026.12.18-7";
-import { showOnlyPosts } from "./ui-list.js?v=2026.12.18-7";
-import { getSafeImageMime } from "./ui-detail.js?v=2026.12.18-7";
-import { rosterResult } from "./ui-roster.js?v=2026.12.18-7";
-import { clearCustomPrint, startCustomPrint, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-7";
+} from "./folio.js?v=2026.12.18-8";
+import { LIMITS } from "./config.js?v=2026.12.18-8";
+import { friendly, safeName, sizeLabel, utf8 } from "./security.js?v=2026.12.18-8";
+import { makeZip } from "./export.js?v=2026.12.18-8";
+import { S } from "./ui-state.js?v=2026.12.18-8";
+import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-8";
+import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-8";
+import { setBusy } from "./ui-project.js?v=2026.12.18-8";
+import { showOnlyPosts } from "./ui-list.js?v=2026.12.18-8";
+import { getSafeImageMime } from "./ui-detail.js?v=2026.12.18-8";
+import { rosterResult } from "./ui-roster.js?v=2026.12.18-8";
+import { clearCustomPrint, startCustomPrint, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-8";
 
 // 이름은 그림인데 열어 보니 그림이 아니었던 파일(바이트 묶음으로 기억). 그림 대신 첨부 파일로 적는다.
 let notPictures = new WeakSet(),
@@ -122,8 +122,8 @@ function currentModel() {
 }
 
 // 문서에 넣을 그림을 실제로 열어 본다. 열 수 없는 파일은 기억해 두고, 그런 파일이 있었으면 뼈대를 다시 만든다.
-// 돌려주는 값: { settings, model, refused } refused는 이번에 새로 찾은 ‘그림이 아닌 파일’ 수.
-async function checkedModel() {
+// 돌려주는 값: { settings, model, refused } refused는 이번에 새로 찾은 ‘그림이 아닌 파일’ 수. 워드 저장(ui-word)도 같은 것을 쓴다.
+export async function folioNow() {
   const first = currentModel();
   if (typeof createImageBitmap !== "function") return { ...first, refused: 0 };
   let refused = 0;
@@ -142,7 +142,7 @@ async function checkedModel() {
       }
   return { ...(refused ? currentModel() : first), refused };
 }
-const refusedNote = (n) => (n ? ` 이름은 그림이지만 열 수 없는 파일 ${n}개는 그리지 않고 첨부 파일로 적었습니다.` : "");
+export const refusedNote = (n) => (n ? ` 이름은 그림이지만 열 수 없는 파일 ${n}개는 그리지 않고 첨부 파일로 적었습니다.` : "");
 
 function actionButton(label, name, run) {
   const b = node("button", label);
@@ -251,7 +251,7 @@ async function printFolio(only) {
   setBusy(true);
   try {
     checkSave();
-    const { model, refused } = await checkedModel();
+    const { model, refused } = await folioNow();
     const students = only ? model.students.filter((s) => s.no === only) : model.students;
     if (!students.length) throw Error("인쇄할 학생 묶음을 찾지 못했습니다. 목록을 다시 확인해 주세요.");
     const dropped = await settlePictures(buildFolio(model, students));
@@ -296,7 +296,7 @@ async function saveOne(no) {
   try {
     checkSave();
     await breathe();
-    const { model, refused } = await checkedModel();
+    const { model, refused } = await folioNow();
     const s = model.students.find((x) => x.no === no);
     if (!s) throw Error("받을 학생 묶음을 찾지 못했습니다. 목록을 다시 확인해 주세요.");
     const name = `${safeName(s.label)}_글모음.html`;
@@ -318,7 +318,7 @@ $("folioZip").onclick = async () => {
     checkSave();
     text("folioStatus", "학생별 파일을 만드는 중입니다…");
     await breathe();
-    const { settings, model, refused } = await checkedModel();
+    const { settings, model, refused } = await folioNow();
     const weight = folioWeight(model, (id) => assetOf(id)?.bytes?.length || 0, settings.files);
     if (weight > LIMITS.zip)
       throw Error(

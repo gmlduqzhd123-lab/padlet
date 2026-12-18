@@ -283,7 +283,8 @@ const server = http.createServer((req, res) => {
     assert.deepEqual((await sizes(desktop)).small, []);
     assert(!(await desktop.locator("#filterToggle").isVisible()));
     assert(await desktop.locator("#sortOrder").isVisible());
-    assert((await top(desktop, "#posts .post")) < 760);
+    // 2026-12-18: 저장 버튼이 다섯 개(워드 추가)가 되어 버튼 줄이 제목 아래로 내려간다(첫 글 712px → 784px). 첫 화면 안에는 그대로 보인다.
+    assert((await top(desktop, "#posts .post")) < 800);
     assert(await desktop.locator("#installApp").isVisible());
     assert.equal(await desktop.locator(".reset-btn:visible").count(), 1);
     await desktop.context().close();

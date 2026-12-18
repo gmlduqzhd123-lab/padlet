@@ -1,4 +1,4 @@
-import { LIMITS } from "./config.js?v=2026.12.18-7";
+import { LIMITS } from "./config.js?v=2026.12.18-8";
 import {
   validPath,
   plainText,
@@ -7,8 +7,8 @@ import {
   utf8,
   sizeLabel,
   friendly,
-} from "./security.js?v=2026.12.18-7";
-import { readBoards } from "./boards.js?v=2026.12.18-7";
+} from "./security.js?v=2026.12.18-8";
+import { readBoards } from "./boards.js?v=2026.12.18-8";
 // Worker가 화면으로 돌려보낼 오류 문구. 영어 오류는 쉬운 안내로 감싼다.
 export const describeError = (error) =>
   friendly(
