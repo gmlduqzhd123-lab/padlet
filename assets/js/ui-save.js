@@ -8,21 +8,21 @@ import {
   splitPlan,
   makePartZip,
   workFile,
-} from "./export.js?v=2026.12.18-8";
-import { safeName, friendly, sizeLabel } from "./security.js?v=2026.12.18-8";
-import { LIMITS } from "./config.js?v=2026.12.18-8";
-import { S } from "./ui-state.js?v=2026.12.18-8";
-import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-8";
+} from "./export.js?v=2026.12.18-9";
+import { safeName, friendly, sizeLabel } from "./security.js?v=2026.12.18-9";
+import { LIMITS } from "./config.js?v=2026.12.18-9";
+import { S } from "./ui-state.js?v=2026.12.18-9";
+import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-9";
 import {
   orderedPosts,
   options,
   shownAuthor,
   getExportBaseName,
   checkSave,
-} from "./ui-view.js?v=2026.12.18-8";
-import { setBusy } from "./ui-project.js?v=2026.12.18-8";
-import { bookState } from "./ui-book.js?v=2026.12.18-8";
-import { folioState } from "./ui-folio.js?v=2026.12.18-8";
+} from "./ui-view.js?v=2026.12.18-9";
+import { setBusy } from "./ui-project.js?v=2026.12.18-9";
+import { bookState } from "./ui-book.js?v=2026.12.18-9";
+import { folioState } from "./ui-folio.js?v=2026.12.18-9";
 
 const SAVE_FAIL =
   "저장하지 못했습니다. 화면의 자료는 그대로이니 다시 시도해 주세요. 계속되면 다른 저장 방법을 써 보세요.";

@@ -586,3 +586,57 @@ body.has-project .rewrite-drawer {
   margin: 16px 0 0;
   font-size: 13.5px;
 }
+
+/* 수업 도구 묶음의 제목과, 그리로 데려가는 떠 있는 버튼 */
+.tools-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 8px 4px 0;
+}
+.tools-heading:focus {
+  outline: none;
+}
+.tools-heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.tools-heading p {
+  flex: 1 1 320px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.tools-heading .link-btn {
+  min-height: 44px;
+}
+.tools-jump {
+  position: fixed;
+  right: 24px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  min-height: 48px;
+  padding: 10px 20px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .tools-jump {
+    right: 50%;
+    transform: translateX(50%);
+  }
+  .tools-heading p {
+    flex-basis: 100%;
+  }
+  /* 휴대폰에서는 글 상세가 화면을 다 덮는다. 그동안은 버튼을 치운다. */
+  body.detail-open .tools-jump {
+    display: none;
+  }
+}

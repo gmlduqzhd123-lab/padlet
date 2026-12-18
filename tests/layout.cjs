@@ -290,6 +290,92 @@ const server = http.createServer((req, res) => {
     await desktop.context().close();
     pass("font sizes: nothing under 12.5px on the result screen; touch inputs are 16px or larger; desktop layout unchanged");
 
+    // 10) 휴대폰에서 글이 100개면 ‘수업 도구’가 목록 저 아래에 있다. 떠 있는 버튼 한 번으로 간다.
+    const long = await open({ width: 390, height: 844 });
+    const jump = long.locator("#toolsJump");
+    assert(!(await jump.isVisible()), "no jump button on the start screen");
+    await long.locator("#dataFile").setInputFiles(fixture("가상100.csv"));
+    await long.locator("#resultScreen").waitFor({ state: "visible" });
+    await long.waitForFunction(() => document.querySelectorAll("#posts .post").length === 100);
+    await jump.waitFor({ state: "visible" });
+    const toolsTop = () =>
+      long.evaluate(() => Math.round(document.getElementById("tools").getBoundingClientRect().top));
+    const far = await toolsTop();
+    assert(far > 844 * 10, "the tools are far below the list on a phone: " + far);
+    const pill = await jump.boundingBox();
+    assert(pill.height >= 48 && pill.x >= 0 && pill.x + pill.width <= 390 && pill.y + pill.height <= 844, JSON.stringify(pill));
+    assert.equal(await overflow(long), 0);
+    await jump.click();
+    await long.waitForFunction(() => {
+      const y = document.getElementById("tools").getBoundingClientRect().top;
+      return y > 40 && y < 200;
+    });
+    assert.equal(await long.evaluate(() => document.activeElement.id), "tools");
+    await jump.waitFor({ state: "hidden" });
+    assert(await long.locator("#boardsDrawer > summary").isVisible());
+    // 도구 안쪽(묶음 제목이 화면 위로 지나간 곳)에서도, 맨 위에서 한 번에 건너뛰어 와도 버튼은 나오지 않는다.
+    await long.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await jump.waitFor({ state: "visible" });
+    await long.evaluate(() => {
+      document.getElementById("folioDrawer").open = true;
+    });
+    await long.waitForFunction(() => document.getElementById("folioList").children.length > 0);
+    await long.evaluate(() => document.getElementById("folioList").scrollIntoView({ block: "start", behavior: "instant" }));
+    await jump.waitFor({ state: "hidden" });
+    assert((await toolsTop()) < 0);
+    await long.evaluate(() => {
+      document.getElementById("folioDrawer").open = false;
+    });
+    await jump.click({ trial: true, timeout: 500 }).then(
+      () => assert.fail("the button must stay away inside the tools"),
+      () => {},
+    );
+    await long.evaluate(() => document.getElementById("tools").scrollIntoView({ block: "start", behavior: "instant" }));
+    // 제목 단계는 건너뛰지 않는다(H1 → H2 → H3). 화면 낭독기가 제목으로 훑을 때 길을 잃지 않게.
+    const levels = await long.evaluate(() =>
+      [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")]
+        .filter((n) => n.getClientRects().length)
+        .map((n) => Number(n.tagName[1])),
+    );
+    assert.equal(levels[0], 1);
+    assert(levels.includes(2) && levels.includes(3), levels.join(""));
+    levels.forEach((level, i) => assert(i === 0 || level - levels[i - 1] <= 1, "heading level skipped: " + levels.join("")));
+    const back = await long.locator("#toolsBack").boundingBox();
+    assert(back.height >= 44, "back link touch height " + back.height);
+    await long.locator("#toolsBack").click();
+    await long.waitForFunction(() => {
+      const y = document.getElementById("materials").getBoundingClientRect().top;
+      return y > 40 && y < 200;
+    });
+    assert.equal(await long.evaluate(() => document.activeElement.id), "materialsTitle");
+    await jump.waitFor({ state: "visible" });
+    // 글 상세가 화면을 덮는 동안에는 버튼을 치우고, 닫으면 돌아온다.
+    await long.locator("#posts .post button").first().click();
+    assert(!(await jump.isVisible()));
+    await long.locator("#detail .detail-back").click();
+    assert(await jump.isVisible());
+    // 인쇄물에는 나오지 않는다.
+    await long.emulateMedia({ media: "print" });
+    assert(!(await jump.isVisible()));
+    await long.emulateMedia({ media: "screen" });
+    long.once("dialog", (dialog) => dialog.accept());
+    await long.locator("#resetProjectBtn").click();
+    await long.locator("#startScreen").waitFor({ state: "visible" });
+    assert(!(await jump.isVisible()), "the button leaves with the board");
+    await long.context().close();
+    // PC에서는 글을 골라도(상세가 옆에 열림) 버튼이 남아 있다.
+    const wide = await open({ width: 1280, height: 900 }, false);
+    await sample(wide);
+    await wide.locator("#toolsJump").waitFor({ state: "visible" });
+    await wide.locator("#posts .post button").nth(1).click();
+    await wide.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    assert(await wide.evaluate(() => document.body.classList.contains("detail-open")));
+    await wide.locator("#toolsJump").waitFor({ state: "visible" });
+    await wide.locator("#tools").scrollIntoViewIfNeeded();
+    await wide.locator("#toolsJump").waitFor({ state: "hidden" });
+    await wide.context().close();
+    pass(`phone with 100 posts: one tap on the floating button reaches the tools (heading was ${far}px down), back link returns, hidden over the detail and in print; heading levels are not skipped`);
+
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(external, []);
     pass("zero page errors and zero external requests");

@@ -1,12 +1,12 @@
 // 문집 만들기 화면. 체크한 글을 표지·머리말·차례·묶음으로 엮어 인쇄 창을 연다. 뼈대 계산은 book.js가 한다.
 // 파일을 만들거나 어디로 보내지 않는다. 인쇄·PDF 저장 여부는 브라우저 인쇄 창에서 사용자가 정한다.
-import { BOOK_DEFAULTS, cleanBook, bookModel, bookOutline } from "./book.js?v=2026.12.18-8";
-import { friendly } from "./security.js?v=2026.12.18-8";
-import { S } from "./ui-state.js?v=2026.12.18-8";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-8";
-import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-8";
-import { setBusy } from "./ui-project.js?v=2026.12.18-8";
-import { clearCustomPrint, startCustomPrint, linkedImages, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-8";
+import { BOOK_DEFAULTS, cleanBook, bookModel, bookOutline } from "./book.js?v=2026.12.18-9";
+import { friendly } from "./security.js?v=2026.12.18-9";
+import { S } from "./ui-state.js?v=2026.12.18-9";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-9";
+import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-9";
+import { setBusy } from "./ui-project.js?v=2026.12.18-9";
+import { clearCustomPrint, startCustomPrint, linkedImages, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-9";
 
 const FIELDS = ["bookTitle", "bookSubtitle", "bookEditor", "bookDate", "bookPreface"];
 const CHOICES = ["bookGroup", "bookBreak", "bookToc", "bookImages", "bookLarge"];

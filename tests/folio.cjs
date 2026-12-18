@@ -220,6 +220,8 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
         m.folioPackage(mod, { dataOf: (id) => (id === "F-1" ? { mime: "image/png", bytes: bytes[id] } : null), bytesOf: (id) => bytes[id] || null, withFiles });
       const full = pack(model, true);
       const bare = pack(model, false);
+      // 화면 쪽이 만든 워드 문서를 건네면 그 학생 폴더에 함께 넣고 안내문에 적는다.
+      const withWord = m.folioPackage(model, { wordOf: (s) => (s.no === 2 ? new Uint8Array([9, 9]) : null), withFiles: false });
       const noPics = pack(plain, true);
       const hostile = m.folioModel(project, m.folioGroups([posts[4]]), base, { comments: true });
       const html = m.folioHtml("<i>제목</i>", hostile.students[0]);
@@ -247,6 +249,9 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
         naraeText: read(full, "02_나래/나래_글모음.txt"),
         naraePlain: read(noPics, "02_나래/나래_글모음.html"),
         readme: [read(full, "읽어주세요.txt"), read(bare, "읽어주세요.txt")],
+        wordPaths: [...withWord.files.keys()],
+        wordBytes: [...withWord.files.get("02_나래/나래_글모음.docx")],
+        wordReadme: read(withWord, "읽어주세요.txt"),
         html,
         weight: [m.folioWeight(model, () => 300, true), m.folioWeight(model, () => 300, false), m.folioWeight(plain, () => 300, true)],
         manyFolders: [many.students[0].folder, many.students[119].folder],
@@ -309,6 +314,20 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert.match(unit.naraeText, /^묶음\n나래\n글 2편 · 그림 1장 · 첨부 파일 3개\n/);
     assert(unit.naraeText.includes("1. 가\n국어 · 2026-09-01\n\n본문 P-0001\n\n그림: a.png\n첨부 파일: b.hwp, c.pdf (올린 파일 없음)\n\n[댓글]\n댓글 P-0001"));
     assert.match(unit.readme[0], /‘첨부’ 폴더에는/);
+    assert.deepEqual(unit.wordPaths, [
+      "01_1 가온/1 가온_글모음.html",
+      "01_1 가온/1 가온_글모음.txt",
+      "02_나래/나래_글모음.docx",
+      "02_나래/나래_글모음.html",
+      "02_나래/나래_글모음.txt",
+      "03_명단과 연결하지 못한 글/명단과 연결하지 못한 글_글모음.html",
+      "03_명단과 연결하지 못한 글/명단과 연결하지 못한 글_글모음.txt",
+      "학생별_목록.csv",
+      "읽어주세요.txt",
+    ]);
+    assert.deepEqual(unit.wordBytes, [9, 9]);
+    assert.match(unit.wordReadme, /‘…_글모음\.docx’는 MS 워드에서 바로 고쳐 쓸 수 있는 문서입니다.*앱이 확인하지 못했습니다/);
+    assert.doesNotMatch(unit.readme[0], /docx/, "no Word line when no Word file was put in");
     assert.match(unit.readme[1], /원본 첨부 파일은 넣지 않았습니다/);
     assert.match(unit.readme[0], /제출 현황의 명단과 이름이 같은 글끼리/);
     // 글 속의 태그·따옴표는 글자로만 들어간다.
@@ -460,27 +479,41 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert(Object.keys(masked).every((name) => !/김하늘|이바다|박산|SUM|evil/.test(name)), Object.keys(masked).join("\n"));
     assert(!masked["학생별_목록.csv"].toString("utf8").match(/김하늘|이바다|SUM|evil/));
     assert(masked["01_작성자1/작성자1_글모음.html"].toString("utf8").includes("<h1>작성자1</h1>"));
+    for (const [name, bytes] of Object.entries(masked))
+      if (name.endsWith(".docx")) {
+        // 글 제목·본문에 적힌 이름은 가리지 않는다(HTML과 같음). 학생 이름 자리(큰 제목)만 본다.
+        const heads = fflate.strFromU8(fflate.unzipSync(new Uint8Array(bytes))["word/document.xml"]).match(/<w:pStyle w:val="Heading1"\/>.*?<\/w:p>/g);
+        assert(heads.length === 1 && /작성자\d+|작성자를 알 수 없는 글/.test(heads[0]) && !/김하늘|이바다|박산|SUM|evil/.test(heads[0]), name + " must be masked");
+      }
+    assert(masked["01_작성자1/작성자1_글모음.docx"], "a Word file per masked student");
     await page.locator("#anonymizeAuthors").uncheck();
     pass("display options are followed: comments only when chosen, date can be left out, list order, masked names in print, file names and the table; student names stay when the author line is hidden");
 
     // 6) 학생별 파일 묶음(ZIP)과 학생 한 명의 파일.
     let zip = await unzip();
     assert.deepEqual(Object.keys(zip), [
+      "01_.._.._evil_.._x_con/.._.._evil_.._x_con_글모음.docx",
       "01_.._.._evil_.._x_con/.._.._evil_.._x_con_글모음.html",
       "01_.._.._evil_.._x_con/.._.._evil_.._x_con_글모음.txt",
+      "02_=SUM(1,1)/=SUM(1,1)_글모음.docx",
       "02_=SUM(1,1)/=SUM(1,1)_글모음.html",
       "02_=SUM(1,1)/=SUM(1,1)_글모음.txt",
       "02_=SUM(1,1)/첨부/P-0005_위험.svg",
+      "03_3번 이바다/3번 이바다_글모음.docx",
       "03_3번 이바다/3번 이바다_글모음.html",
       "03_3번 이바다/3번 이바다_글모음.txt",
       "03_3번 이바다/첨부/P-0004_관찰.jpg",
+      "04_김하늘/김하늘_글모음.docx",
       "04_김하늘/김하늘_글모음.html",
       "04_김하늘/김하늘_글모음.txt",
+      "05_박산/박산_글모음.docx",
       "05_박산/박산_글모음.html",
       "05_박산/박산_글모음.txt",
+      "06_이바다/이바다_글모음.docx",
       "06_이바다/이바다_글모음.html",
       "06_이바다/이바다_글모음.txt",
       "06_이바다/첨부/P-0003_설명.hwp",
+      "07_작성자를 알 수 없는 글/작성자를 알 수 없는 글_글모음.docx",
       "07_작성자를 알 수 없는 글/작성자를 알 수 없는 글_글모음.html",
       "07_작성자를 알 수 없는 글/작성자를 알 수 없는 글_글모음.txt",
       "학생별_목록.csv",
@@ -507,7 +540,7 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     // 메모장·한글에서 글자가 깨지지 않게 BOM을 붙인다.
     assert.deepEqual([...zip["05_박산/박산_글모음.txt"].subarray(0, 3)], [0xef, 0xbb, 0xbf]);
     status = await text("folioStatus");
-    assert.match(status, /_학생별포트폴리오\.zip' 다운로드가 시작되었습니다. \(학생 묶음 7개, 글 9편, 그림 2장, 원본 첨부 파일 3개\) 다운로드 시작만 확인했으며/);
+    assert.match(status, /_학생별포트폴리오\.zip' 다운로드가 시작되었습니다. \(학생 묶음 7개, 글 9편, 그림 2장, 원본 첨부 파일 3개\. 학생마다 글모음 HTML·TXT·워드 파일\) 다운로드 시작만 확인했으며/);
     assert.doesNotMatch(status, /저장했습니다|저장 완료|저장되었습니다/);
     // 혼자서 열리는 파일: 따로 연 브라우저에서 스크립트가 돌지 않고, 어디에도 요청하지 않고, 그림이 보인다.
     const alone = await browser.newContext();
@@ -529,6 +562,21 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     const single = await grab(row("김하늘").getByRole("button", { name: "김하늘: 파일 받기" }));
     assert(single.equals(zip["04_김하늘/김하늘_글모음.html"]));
     assert.match(await text("folioStatus"), /'김하늘_글모음\.html' 다운로드가 시작되었습니다. \(글 3편, 그림 1장 포함\) 다운로드 시작만 확인했으며/);
+    // 학생 한 명의 워드 문서: 묶음 안의 것과 같은 파일이고, 그 학생의 글만 들어 있다.
+    const word = await grab(row("김하늘").getByRole("button", { name: "김하늘: 워드 받기" }));
+    assert(word.equals(zip["04_김하늘/김하늘_글모음.docx"]), "the single Word file equals the one in the bundle");
+    assert.match(await text("folioStatus"), /^✅ '김하늘_글모음\.docx' 다운로드가 시작되었습니다. \(글 3편, 그림 1장\) 다운로드 시작만 확인했으며.*MS 워드 형식.*앱이 확인하지 못했습니다\. 학생 이름과 글이 들어 있는 파일입니다\./);
+    const wordParts = fflate.unzipSync(new Uint8Array(word));
+    const wordXml = fflate.strFromU8(wordParts["word/document.xml"]);
+    assert(wordXml.includes(">김하늘<") && wordXml.includes(TITLE) && !/이바다|박산|SUM|evil/.test(wordXml), "only this student's writing");
+    assert.equal(Object.keys(wordParts).filter((n) => n.startsWith("word/media/")).length, 1);
+    assert.equal((wordXml.match(/<w:pageBreakBefore\/>/g) || []).length, 0, "one student, no forced page break");
+    for (const [name, bytes] of Object.entries(zip))
+      if (name.endsWith(".docx")) {
+        const xml = fflate.strFromU8(fflate.unzipSync(new Uint8Array(bytes))["word/document.xml"]);
+        assert(!/<w:hyperlink|w:instrText|w:fldSimple|<script/i.test(xml), name);
+        assert.equal((xml.match(/<w:pStyle w:val="Heading1"\/>/g) || []).length, 1, name + ": one student per file");
+      }
     // 첨부를 넣지 않으면 ‘첨부’ 폴더가 없다. 그림을 넣지 않으면 글모음에 그림이 없고 원본이 ‘첨부’로 간다.
     await page.locator("#folioFiles").uncheck();
     zip = await unzip();
@@ -544,7 +592,7 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert.equal(await page.locator("#printDoc img").count(), 0);
     await afterPrint();
     await page.locator("#folioImages").check();
-    pass("ZIP: one folder per student with HTML and TXT, safe paths, originals byte for byte, pictures carried as data only, hostile text inert in a separate browser, formula-safe table, download reported as started only");
+    pass("ZIP: one folder per student with HTML, TXT and Word, safe paths, originals byte for byte, pictures carried as data only, hostile text inert in a separate browser, formula-safe table, download reported as started only");
 
     // 7) 제출 현황의 명단대로: 명단 순서, 표기가 다른 이름도 한 학생으로, 직접 정한 연결도 따른다.
     await page.locator("#rosterDrawer > summary").click();
@@ -656,7 +704,7 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert.equal(await page.locator("#folioZip").isDisabled(), false, "the buttons are released after a refusal");
     await page.locator("#folioFiles").uncheck();
     const small = await unzip();
-    assert.equal(Object.keys(small).length, 8);
+    assert.equal(Object.keys(small).length, 11);
     await home();
     pass("the portfolio leaves nothing in browser storage, the ordinary ZIP or any request; a bundle over 100MB is refused with the way out, and works once originals are left out");
 

@@ -1,5 +1,5 @@
 // 가져오기: 게시물 파일 읽기, 열 연결, 첨부 추가, 이어하기 파일 되살리기, 끌어다 놓기.
-import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.18-8";
+import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.18-9";
 import {
   fields,
   suggest,
@@ -8,18 +8,18 @@ import {
   unusedColumns,
   applyWork,
   restoreLinks,
-} from "./local-import.js?v=2026.12.18-8";
-import { summary } from "./export.js?v=2026.12.18-8";
-import { friendly } from "./security.js?v=2026.12.18-8";
-import { LIMITS } from "./config.js?v=2026.12.18-8";
-import { S } from "./ui-state.js?v=2026.12.18-8";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-8";
-import { installProject, setBusy, placeImportControls } from "./ui-project.js?v=2026.12.18-8";
-import { render } from "./ui-list.js?v=2026.12.18-8";
-import { applyBook } from "./ui-book.js?v=2026.12.18-8";
-import { applyFolio } from "./ui-folio.js?v=2026.12.18-8";
-import { importBoards } from "./ui-boards.js?v=2026.12.18-8";
-import { restoreBoards } from "./boards.js?v=2026.12.18-8";
+} from "./local-import.js?v=2026.12.18-9";
+import { summary } from "./export.js?v=2026.12.18-9";
+import { friendly } from "./security.js?v=2026.12.18-9";
+import { LIMITS } from "./config.js?v=2026.12.18-9";
+import { S } from "./ui-state.js?v=2026.12.18-9";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-9";
+import { installProject, setBusy, placeImportControls } from "./ui-project.js?v=2026.12.18-9";
+import { render } from "./ui-list.js?v=2026.12.18-9";
+import { applyBook } from "./ui-book.js?v=2026.12.18-9";
+import { applyFolio } from "./ui-folio.js?v=2026.12.18-9";
+import { importBoards } from "./ui-boards.js?v=2026.12.18-9";
+import { restoreBoards } from "./boards.js?v=2026.12.18-9";
 
 let autoImportTimer = null;
 export function cancelAutoImport() {
