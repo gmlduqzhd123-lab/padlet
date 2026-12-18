@@ -1,11 +1,13 @@
-import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.18";
+import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.18-2";
 import {
   fields,
   suggest,
   normalize,
   relinkUnresolved,
   unusedColumns,
-} from "./local-import.js?v=2026.12.18";
+  applyWork,
+  restoreLinks,
+} from "./local-import.js?v=2026.12.18-2";
 import {
   summary,
   documents,
@@ -13,14 +15,18 @@ import {
   makeZip,
   writeFolder,
   authorAliases,
-} from "./export.js?v=2026.12.18";
-import { safeUrl, safeName, utf8, organize, friendly } from "./security.js?v=2026.12.18";
-import { LIMITS } from "./config.js?v=2026.12.18";
+  totalBytes,
+  splitPlan,
+  makePartZip,
+  workFile,
+} from "./export.js?v=2026.12.18-2";
+import { safeUrl, safeName, utf8, organize, friendly, sizeLabel } from "./security.js?v=2026.12.18-2";
+import { LIMITS } from "./config.js?v=2026.12.18-2";
 import {
   initRewritePrep,
   resetRewritePrep,
   refreshRewritePrep,
-} from "./rewrite-ui.js?v=2026.12.18";
+} from "./rewrite-ui.js?v=2026.12.18-2";
 
 const $ = (id) => document.getElementById(id);
 let table = null,
@@ -38,7 +44,13 @@ let table = null,
   searchTimer = null,
   listLimit = 200,
   docsDirty = true,
-  editingPostId = null;
+  editingPostId = null,
+  // 이어하기 파일에서 넘어온 ‘이 첨부는 이 파일과 연결돼 있었다’는 기록과 다시 올릴 파일 이름.
+  workHints = new Map(),
+  workAssets = [],
+  // 나눠 받기 화면이 붙들고 있는 저장 목록(조각을 다 받을 때까지 같은 내용으로 만든다).
+  splitState = null,
+  keepSplit = false;
 // 목록은 한 번에 이만큼만 그리고 나머지는 ‘더 보기’로 이어 붙인다. 선택·저장 범위와는 무관하다.
 const LIST_PAGE = 200;
 
@@ -118,6 +130,8 @@ function installProject(next, nextAssets = [], sampleFlag = false) {
   quickFilter = "all";
   listLimit = LIST_PAGE;
   editingPostId = null;
+  workHints = new Map();
+  workAssets = [];
   closeDetail(false);
   resetRewritePrep();
   $("sortOrder").value = "";
@@ -151,7 +165,7 @@ function resetProject() {
     project &&
     !isSampleMode &&
     !window.confirm(
-      "지금 화면의 자료와 선택·첨부 연결 작업이 모두 지워집니다.\n저장하지 않은 내용은 되돌릴 수 없습니다. 처음으로 돌아갈까요?",
+      "지금 화면의 자료와 선택·첨부 연결 작업이 모두 지워집니다.\n저장하지 않은 내용은 되돌릴 수 없습니다. 처음으로 돌아갈까요?\n\n나중에 이어서 하려면 [취소]를 누르고 ‘이어하기 파일 저장’을 먼저 눌러 주세요.",
     )
   )
     return;
@@ -163,6 +177,9 @@ function resetProject() {
   active = null;
   isSampleMode = false;
   quickFilter = "all";
+  workHints = new Map();
+  workAssets = [];
+  clearSplit();
   document.body.classList.remove("has-project");
   if ($("resultScreen")) $("resultScreen").hidden = true;
   if ($("startScreen")) $("startScreen").hidden = false;
@@ -242,6 +259,7 @@ function setBusy(value) {
   document.body.classList.toggle("is-busy", value);
   for (const id of [
     "saveZip",
+    "saveWork",
     "quickCopyAll",
     "attachments",
     "triggerDataFile",
@@ -345,13 +363,16 @@ async function addLocalAssets() {
       file.id = "F-local-" + crypto.randomUUID();
       assets.push(file);
     }
-    // 아직 연결되지 않은 첨부를 새로 올린 파일 이름과 다시 대조한다.
+    // 이어하기 파일에 적힌 연결을 먼저 되살리고, 남은 미연결 첨부를 새로 올린 파일 이름과 다시 대조한다.
+    const restored = restoreLinks(project, assets, workHints);
     const result = relinkUnresolved(project, assets);
     render();
     const left = summary(project, assets).unresolved;
     text(
       "attachAddStatus",
-      `첨부파일 ${added.length}개 추가 · 자동 연결 ${result.linked}개` +
+      `첨부파일 ${added.length}개 추가 · ` +
+        (restored ? `이어하기 파일의 연결 ${restored}개 되살림 · ` : "") +
+        `자동 연결 ${result.linked}개` +
         (result.ambiguous
           ? ` · 같은 이름이 여러 개라 직접 골라야 하는 첨부 ${result.ambiguous}개`
           : "") +
@@ -545,6 +566,8 @@ async function executeLocalImport() {
       Object.keys(fields).map((f) => [f, Number($("map-" + f).value)]),
     );
     const next = normalize(table, sheetIndex, map, nextAssets);
+    // 이어하기 파일이면 선택·원문 위치·첨부 연결 상태를 그 위에 되살린다.
+    const resumed = table.work ? applyWork(next, table.work, nextAssets) : null;
     if (!next.posts.length)
       throw Error(
         "⚠️ 이 파일에서 게시물을 한 건도 찾지 못했습니다. 제목 줄만 있는 파일이거나, 엑셀이라면 자료가 다른 시트에 있을 수 있습니다. 아래 설정에서 시트를 바꿔 보세요.",
@@ -553,6 +576,11 @@ async function executeLocalImport() {
     installProject(next, nextAssets, false);
     if (reapply) $("exportName").value = savedName;
     setImportStatus("");
+    if (resumed) {
+      resumeWork(table.work, resumed);
+      if ($("mappingDialog").open) $("mappingDialog").close();
+      return;
+    }
     const notes = mappingNotes(map, sheetIndex);
     if (table.encodingAuto && table.encoding !== "utf-8")
       notes.unshift(
@@ -569,6 +597,38 @@ async function executeLocalImport() {
   } finally {
     setBusy(false);
   }
+}
+
+// 이어하기 파일을 연 뒤: 표시 옵션·순서·저장 이름을 되살리고 무엇이 돌아왔는지 알려 준다.
+function resumeWork(work, resumed) {
+  workHints = resumed.hints;
+  workAssets = work.assets;
+  $("showAuthor").checked = work.options.author;
+  $("showDate").checked = work.options.date;
+  $("anonymizeAuthors").checked = work.options.anonymize;
+  $("showComments").checked =
+    work.options.comments && project.posts.some((p) => p.commentsPlain);
+  $("sortOrder").value = work.options.sort;
+  if (work.exportName) $("exportName").value = work.exportName;
+  render();
+  const when = work.savedAt
+    ? ` (${new Date(work.savedAt).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" })} 저장)`
+    : "";
+  const waiting = workHints.size;
+  const edited = project.posts.filter((p) => p.organizedEdited).length;
+  text(
+    "importNote",
+    `💾 작업 이어하기 파일을 열었습니다${when}. 게시물 ${project.posts.length}개의 선택(${project.posts.filter((p) => p.selected).length}개 체크)` +
+      (edited ? `, 직접 고친 글 ${edited}건` : "") +
+      ", 표시 옵션을 되살렸습니다. " +
+      (work.assets.length
+        ? assets.length
+          ? `함께 올린 첨부파일로 연결 ${resumed.restored}개를 되살렸습니다.` +
+            (waiting ? ` 아직 파일을 찾지 못한 연결 ${waiting}개는 ‘📎 첨부파일 추가’로 같은 파일을 올리면 되살아납니다.` : "")
+          : `첨부파일은 이 파일에 들어 있지 않습니다. ‘📎 첨부파일 추가’로 저장할 때 쓰던 첨부 ZIP·파일(${work.assets.length}개)을 다시 올리면 연결이 되살아납니다.`
+        : "") +
+      " 재창작 준비의 검토 내용은 이어지지 않으니 필요하면 다시 검토해 주세요.",
+  );
 }
 
 $("openMapping").onclick = () => {
@@ -810,7 +870,7 @@ for (const card of document.querySelectorAll(".metric-card")) {
       $("typeFilter").value = "";
     }
     listLimit = LIST_PAGE;
-    render();
+    renderViewOnly();
   });
 }
 
@@ -927,6 +987,16 @@ function shownAuthor(p) {
   return authorAliases(project).get(p.authorOriginal);
 }
 
+// 검색·필터처럼 저장 내용은 그대로이고 보이는 목록만 바뀔 때 쓴다.
+function renderViewOnly() {
+  keepSplit = true;
+  try {
+    render();
+  } finally {
+    keepSplit = false;
+  }
+}
+
 // 전체 다시 그리기. 체크 하나처럼 작은 변화는 아래의 부분 갱신 함수를 따로 부른다.
 function render() {
   if (!project) return;
@@ -968,7 +1038,7 @@ function renderSummary() {
       : `저장할 게시물 ${stats.postsSelected}개 · 연결된 첨부파일 ${stats.uniqueAssets}개 · [📦 ZIP 파일로 바로 다운로드]로 저장하거나 글을 복사하세요.`,
   );
   // 예시 체험에서는 열 연결을 고칠 파일이 없다.
-  $("openMapping").hidden = !table || isSampleMode;
+  $("openMapping").hidden = !table || isSampleMode || !!table.work;
   // 좁은 화면에서는 숫자 카드와 겹치는 부제를 숨기되, 예시 체험의 안내는 남긴다.
   $("resultSubline").classList.toggle("sample-guide", isSampleMode);
   // 댓글 옵션은 댓글 열을 가져온 자료에서만 보인다. 기본은 제외다.
@@ -1179,6 +1249,8 @@ function renderList() {
 // ‘모아보기’와 ZIP 미리보기는 열려 있을 때만 다시 만든다. 복사·저장은 누르는 순간에 새로 만든다.
 function markDocsDirty() {
   docsDirty = true;
+  // 선택·옵션·연결이 바뀌면 만들어 둔 나눠 받기 목록은 맞지 않으므로 지운다(검색·필터처럼 보기만 바꿀 때는 둔다).
+  if (!keepSplit) clearSplit(true);
   if ($("organizeDrawer").open) refreshDocs();
   if ($("zipPreview").open) renderZipPreview();
   refreshRewritePrep();
@@ -1220,7 +1292,10 @@ function renderZipPreview(docs) {
   }
   text(
     "zipPreviewSummary",
-    `체크한 게시물 기준 · 파일 ${files.size}개 · 약 ${formatBytes(bytes)} (압축 전). 저장 전 예상 목록이며 실제 저장 결과는 저장 후 안내와 manifest에서 확인하세요.`,
+    `체크한 게시물 기준 · 파일 ${files.size}개 · 약 ${formatBytes(bytes)} (압축 전). 저장 전 예상 목록이며 실제 저장 결과는 저장 후 안내와 manifest에서 확인하세요.` +
+      (bytes > LIMITS.zip
+        ? ` ZIP 하나(${sizeLabel(LIMITS.zip)}까지)를 넘으므로 ZIP으로 받을 때는 여러 개로 나눠 받게 됩니다.`
+        : ""),
   );
   $("zipPreviewFolders").replaceChildren(
     ...[...folders]
@@ -1515,6 +1590,7 @@ function renderDetail() {
       unlink.setAttribute("aria-label", `${a.reference} 연결 해제`);
       unlink.onclick = () => {
         // 파일 자체는 지우지 않는다. 미연결 파일 목록에 남아 다시 고를 수 있다.
+        workHints.delete(a.id);
         a.assetId = null;
         a.match = { status: "user_unlinked", evidence: "사용자 연결 해제" };
         a.bytesReceived = 0;
@@ -1541,6 +1617,7 @@ function renderDetail() {
       }
       select.value = a.assetId || "";
       select.onchange = () => {
+        workHints.delete(a.id);
         a.assetId = select.value || null;
         a.match = {
           status: a.assetId ? "user_confirmed" : "unmatched",
@@ -1564,7 +1641,9 @@ for (const id of [
 ])
   $(id).oninput = () => {
     listLimit = LIST_PAGE;
-    render();
+    // 순서는 저장 문서에도 쓰이지만 섹션·유형 필터는 보기만 바꾼다.
+    if (id === "sortOrder") render();
+    else renderViewOnly();
   };
 // 문서 표시 옵션은 목록 모양을 바꾸지 않으므로 안내 문구·상세·문서만 갱신한다.
 for (const id of ["showAuthor", "showDate", "showComments", "anonymizeAuthors"])
@@ -1578,7 +1657,7 @@ $("search").oninput = () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
     listLimit = LIST_PAGE;
-    render();
+    renderViewOnly();
   }, 150);
 };
 
@@ -1678,12 +1757,87 @@ function checkSave() {
     throw Error("먼저 저장할 게시물을 하나 이상 체크해 주세요.");
 }
 
+function download(bytes, name, type) {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const a = node("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// 나눠 받기 화면을 지운다. changed가 참이면 선택·옵션이 바뀌어 지웠다는 것을 알린다.
+function clearSplit(changed = false) {
+  if (!splitState) return;
+  splitState = null;
+  $("splitSave").hidden = true;
+  $("splitParts").replaceChildren();
+  if (changed)
+    text(
+      "saveResult",
+      "선택이나 옵션이 바뀌어 나눠 받기 목록을 지웠습니다. 다시 받으려면 [📦 ZIP 파일로 바로 다운로드]를 눌러 주세요.",
+    );
+}
+
+// 자료가 ZIP 하나의 한도를 넘으면 여러 ZIP으로 나눠 받게 한다. 조각은 누를 때마다 하나씩 만든다.
+function showSplit(files) {
+  const size = totalBytes(files);
+  const groups = splitPlan(project, assets, files, getExportBaseName());
+  splitState = { files, groups };
+  text(
+    "splitIntro",
+    `자료가 약 ${sizeLabel(size)}라서 ZIP 하나(${sizeLabel(LIMITS.zip)}까지)에 담을 수 없습니다. ZIP ${groups.length}개로 나눴으니 아래 버튼을 하나씩 눌러 모두 받아 주세요. 모두 같은 폴더에 풀면 하나의 정리 폴더가 됩니다. 글만 필요하면 1번만 받아도 됩니다.`,
+  );
+  $("splitParts").replaceChildren(
+    ...groups.map((g) => {
+      const item = node("li");
+      const label = `${g.part}/${groups.length} · ${g.kind} · 파일 ${g.count}개 · 약 ${sizeLabel(g.bytes)}`;
+      const button = node("button", `📦 ${label} 받기`);
+      button.type = "button";
+      button.className = "secondary sm-btn split-part";
+      button.dataset.part = String(g.part);
+      const state = node("span", "");
+      state.className = "split-part-state";
+      state.setAttribute("aria-live", "polite");
+      button.onclick = () => {
+        if (busy || !splitState) return;
+        setBusy(true);
+        try {
+          download(makePartZip(splitState.files, g), g.name, "application/zip");
+          state.textContent = `✅ '${g.name}' 다운로드 시작됨`;
+          text(
+            "saveResult",
+            `✅ ${g.part}/${groups.length}번 '${g.name}' 다운로드가 시작되었습니다. 나머지도 하나씩 받아 주세요. 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.`,
+          );
+        } catch (e) {
+          text("saveResult", friendly(e, SAVE_FAIL));
+        } finally {
+          setBusy(false);
+        }
+      };
+      item.append(button, state);
+      return item;
+    }),
+  );
+  $("splitSave").hidden = false;
+  text(
+    "saveResult",
+    `자료가 커서 ZIP ${groups.length}개로 나눴습니다. 아래 ‘나눠 받기’ 버튼을 하나씩 눌러 주세요. 아직 받은 파일은 없습니다.`,
+  );
+  $("splitSave").scrollIntoView({ block: "nearest" });
+}
+
 $("saveZip").onclick = () => {
   if (busy) return;
   setBusy(true);
   try {
     checkSave();
+    clearSplit();
     const files = documents(project, assets, options());
+    if (totalBytes(files) > LIMITS.zip) {
+      showSplit(files);
+      return;
+    }
     const records = [...files].map(([path, b]) => ({
       path,
       bytes: b.length,
@@ -1692,16 +1846,53 @@ $("saveZip").onclick = () => {
       hash: null,
     }));
     finalize(project, assets, files, records, "zip");
-    const bytes = makeZip(files),
-      url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
-    const a = node("a");
-    a.href = url;
-    a.download = getExportBaseName() + ".zip";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const name = getExportBaseName() + ".zip";
+    download(makeZip(files), name, "application/zip");
     text(
       "saveResult",
-      `✅ '${a.download}' 다운로드가 시작되었습니다. (포함된 파일 ${files.size}개) 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.`,
+      `✅ '${name}' 다운로드가 시작되었습니다. (포함된 파일 ${files.size}개) 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.`,
+    );
+  } catch (e) {
+    text("saveResult", friendly(e, SAVE_FAIL));
+  } finally {
+    setBusy(false);
+  }
+};
+
+// 작업 이어하기 파일: 지금 화면의 작업 상태를 파일 하나로 내려받는다. 브라우저에는 아무것도 남기지 않는다.
+$("saveWork").onclick = () => {
+  if (busy || !project) return;
+  setBusy(true);
+  try {
+    const custom = $("exportName").value.trim();
+    const name =
+      (custom ? safeName(custom) : "패들렛정리") + "_작업이어하기.json";
+    download(
+      workFile(
+        project,
+        assets,
+        {
+          exportName: custom,
+          author: $("showAuthor").checked,
+          date: $("showDate").checked,
+          comments: $("showComments").checked,
+          anonymize: $("anonymizeAuthors").checked,
+          sort: $("sortOrder").value,
+          pendingAssets: workAssets,
+        },
+        workHints,
+      ),
+      name,
+      "application/json",
+    );
+    const files = assets.length || workAssets.length;
+    text(
+      "saveResult",
+      `💾 '${name}' 다운로드가 시작되었습니다. 다음에 이 파일을 첫 화면의 ‘패들렛 게시물 파일 올리기’ 칸에 올리면 하던 곳부터 이어집니다.` +
+        (files
+          ? ` 첨부파일 ${files}개는 이 파일에 들어 있지 않으니 원래 첨부 ZIP·파일을 함께 보관해 두세요.`
+          : "") +
+        " 원문과 작성자 이름이 (이름 가리기를 켰어도) 그대로 들어 있으니 다른 사람과 공유하지 마세요. 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.",
     );
   } catch (e) {
     text("saveResult", friendly(e, SAVE_FAIL));

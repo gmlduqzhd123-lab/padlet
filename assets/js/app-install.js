@@ -1,5 +1,5 @@
 // 📲 앱 설치(홈 화면에 추가) 안내. 브라우저 정보만 읽으며 패들렛 자료·키와는 관계가 없다.
-// 서비스 워커·저장소를 쓰지 않는다. 크롬·엣지·삼성 인터넷은 설치 창을, 그 밖은 기기별 방법을 보여 준다.
+// 저장소를 쓰지 않는다(오프라인용 앱 파일 보관은 app-offline.js와 sw.js가 맡는다). 크롬·엣지·삼성 인터넷은 설치 창을, 그 밖은 기기별 방법을 보여 준다.
 
 export function installEnvironment({ userAgent: ua, platform, maxTouchPoints }) {
   const ios = /iphone|ipad|ipod/i.test(ua) || (platform === "MacIntel" && maxTouchPoints > 1);

@@ -47,7 +47,7 @@ jobs:
           PLAYWRIGHT_PATH: ${{ runner.temp }}/pw/node_modules/playwright
         # pages.cjs는 공개 주소를 대상으로 하므로 배포 뒤에 따로 돌린다.
         run: |
-          for t in run fixes ux2 t03 extras more design safe layout; do
+          for t in run fixes ux2 t03 extras more design safe layout keep offline; do
             echo "::group::$t"
             node tests/$t.cjs
             echo "::endgroup::"
