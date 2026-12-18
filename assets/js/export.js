@@ -1,5 +1,5 @@
-import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.18-4";
-import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.18-4";
+import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.18-5";
+import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.18-5";
 // Reused bytes are written once; the first selected referencing post owns the path.
 export function attachmentPath(p, asset, refs) {
   const ref = refs.find((a) => a.assetId === asset.id);
@@ -426,6 +426,8 @@ export function workFile(p, assets, state, hints = new Map()) {
           anonymize: !!state.anonymize,
           sort: state.sort || "",
         },
+        // 문집 만들기에 적어 둔 표지·머리말과 설정.
+        book: state.book || null,
         // 다시 올려야 할 첨부파일 이름. 아직 다시 올리지 않았으면 이전 파일의 목록을 그대로 넘긴다.
         assets: assets.length
           ? assets.map((f) => ({ path: f.path, size: f.bytes.length }))

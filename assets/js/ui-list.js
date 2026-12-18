@@ -1,11 +1,11 @@
 // 결과 화면의 숫자 카드·안내 문구와 글 목록, 검색·필터·정렬·전체 선택.
-import { summary } from "./export.js?v=2026.12.18-4";
-import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-4";
-import { $, text, node, narrowLayout } from "./ui-dom.js?v=2026.12.18-4";
-import { orderedPosts } from "./ui-view.js?v=2026.12.18-4";
-import { renderDetail, discardEditOk } from "./ui-detail.js?v=2026.12.18-4";
-import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-4";
-import { refreshRoster } from "./ui-roster.js?v=2026.12.18-4";
+import { summary } from "./export.js?v=2026.12.18-5";
+import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-5";
+import { $, text, node, narrowLayout } from "./ui-dom.js?v=2026.12.18-5";
+import { orderedPosts } from "./ui-view.js?v=2026.12.18-5";
+import { renderDetail, discardEditOk } from "./ui-detail.js?v=2026.12.18-5";
+import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-5";
+import { refreshRoster } from "./ui-roster.js?v=2026.12.18-5";
 
 // 검색·필터·정렬 결과 전체(화면에 그리지 않은 글 포함). ‘보이는 글 선택’이 이 목록을 쓴다.
 let visiblePostIds = [];

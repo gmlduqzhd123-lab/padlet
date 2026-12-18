@@ -1,12 +1,13 @@
 // ‘모아보기’ 문서와 저장될 파일 미리 보기. 열려 있을 때만 만들고, 복사·저장은 누르는 순간에 새로 만든다.
-import { documents, finalize } from "./export.js?v=2026.12.18-4";
-import { sizeLabel } from "./security.js?v=2026.12.18-4";
-import { LIMITS } from "./config.js?v=2026.12.18-4";
-import { refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-4";
-import { S } from "./ui-state.js?v=2026.12.18-4";
-import { $, text, node, formatBytes, copyTextWithFeedback } from "./ui-dom.js?v=2026.12.18-4";
-import { orderedPosts, options } from "./ui-view.js?v=2026.12.18-4";
-import { clearSplit } from "./ui-save.js?v=2026.12.18-4";
+import { documents, finalize } from "./export.js?v=2026.12.18-5";
+import { sizeLabel } from "./security.js?v=2026.12.18-5";
+import { LIMITS } from "./config.js?v=2026.12.18-5";
+import { refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-5";
+import { S } from "./ui-state.js?v=2026.12.18-5";
+import { $, text, node, formatBytes, copyTextWithFeedback } from "./ui-dom.js?v=2026.12.18-5";
+import { orderedPosts, options } from "./ui-view.js?v=2026.12.18-5";
+import { clearSplit } from "./ui-save.js?v=2026.12.18-5";
+import { refreshBook } from "./ui-book.js?v=2026.12.18-5";
 
 let docsDirty = true;
 // 처음으로 돌아갈 때: 다음 자료에서 문서를 새로 만들게 한다.
@@ -55,6 +56,7 @@ export function markDocsDirty(keepSplit = false) {
   if ($("organizeDrawer").open) refreshDocs();
   if ($("zipPreview").open) renderZipPreview();
   refreshRewritePrep();
+  refreshBook();
 }
 function refreshDocs() {
   if (!S.project) return;

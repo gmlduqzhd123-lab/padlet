@@ -8,19 +8,20 @@ import {
   splitPlan,
   makePartZip,
   workFile,
-} from "./export.js?v=2026.12.18-4";
-import { safeName, friendly, sizeLabel } from "./security.js?v=2026.12.18-4";
-import { LIMITS } from "./config.js?v=2026.12.18-4";
-import { S } from "./ui-state.js?v=2026.12.18-4";
-import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-4";
+} from "./export.js?v=2026.12.18-5";
+import { safeName, friendly, sizeLabel } from "./security.js?v=2026.12.18-5";
+import { LIMITS } from "./config.js?v=2026.12.18-5";
+import { S } from "./ui-state.js?v=2026.12.18-5";
+import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-5";
 import {
   orderedPosts,
   options,
   shownAuthor,
   getExportBaseName,
   checkSave,
-} from "./ui-view.js?v=2026.12.18-4";
-import { setBusy } from "./ui-project.js?v=2026.12.18-4";
+} from "./ui-view.js?v=2026.12.18-5";
+import { setBusy } from "./ui-project.js?v=2026.12.18-5";
+import { bookState } from "./ui-book.js?v=2026.12.18-5";
 
 const SAVE_FAIL =
   "저장하지 못했습니다. 화면의 자료는 그대로이니 다시 시도해 주세요. 계속되면 다른 저장 방법을 써 보세요.";
@@ -32,6 +33,8 @@ let splitState = null;
 function buildPrintDoc() {
   const doc = $("printDoc");
   doc.replaceChildren();
+  doc.className = "print-doc";
+  S.printMode = null;
   if (!S.project) return 0;
   const posts = orderedPosts($("sortOrder").value).filter((p) => p.selected);
   const opts = options();
@@ -90,8 +93,13 @@ $("printDocBtn").onclick = () => {
   }
 };
 // 브라우저 메뉴(Ctrl+P)로 인쇄해도 같은 문서가 나오게 한다.
-window.addEventListener("beforeprint", buildPrintDoc);
-window.addEventListener("afterprint", () => $("printDoc").replaceChildren());
+// 문집 인쇄(ui-book)가 문서를 만들어 둔 경우에는 그 문서를 그대로 둔다.
+window.addEventListener("beforeprint", () => {
+  if (S.printMode !== "book") buildPrintDoc();
+});
+window.addEventListener("afterprint", () => {
+  if (S.printMode !== "book") $("printDoc").replaceChildren();
+});
 
 // 나눠 받기 화면을 지운다. changed가 참이면 선택·옵션이 바뀌어 지웠다는 것을 알린다.
 export function clearSplit(changed = false) {
@@ -205,6 +213,7 @@ $("saveWork").onclick = () => {
           comments: $("showComments").checked,
           anonymize: $("anonymizeAuthors").checked,
           sort: $("sortOrder").value,
+          book: bookState(),
           pendingAssets: S.workAssets,
         },
         S.workHints,

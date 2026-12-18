@@ -1,4 +1,4 @@
-import { LIMITS } from "./config.js?v=2026.12.18-4";
+import { LIMITS } from "./config.js?v=2026.12.18-5";
 import {
   validPath,
   plainText,
@@ -7,7 +7,7 @@ import {
   utf8,
   sizeLabel,
   friendly,
-} from "./security.js?v=2026.12.18-4";
+} from "./security.js?v=2026.12.18-5";
 // Worker가 화면으로 돌려보낼 오류 문구. 영어 오류는 쉬운 안내로 감싼다.
 export const describeError = (error) =>
   friendly(
@@ -23,6 +23,28 @@ const WORK_NEWER =
   "이 작업 이어하기 파일은 더 새로운 앱에서 저장한 것이라 열 수 없습니다. 페이지를 새로고침한 뒤 다시 올려 주세요.";
 const SORTS = ["", "section", "author", "date", "title"];
 const LINK_STATES = ["exact", "user_confirmed", "user_unlinked", "ambiguous", "unmatched"];
+// 문집 설정(2026.12.18-5부터). 없으면 null. 글자는 길이를, 고르는 값은 목록을 확인하고 새 객체로 옮긴다.
+function readBook(b) {
+  if (b === null || b === undefined) return null;
+  if (typeof b !== "object" || Array.isArray(b)) throw Error(WORK_BROKEN);
+  const line = (v, max) => {
+    if (v === null || v === undefined) return "";
+    if (typeof v !== "string" || v.length > max) throw Error(WORK_BROKEN);
+    return v;
+  };
+  return {
+    title: line(b.title, 200),
+    subtitle: line(b.subtitle, 200),
+    editor: line(b.editor, 200),
+    date: line(b.date, 200),
+    preface: line(b.preface, 8000),
+    group: ["section", "author", "none"].includes(b.group) ? b.group : "section",
+    breaks: ["chapter", "post", "none"].includes(b.breaks) ? b.breaks : "chapter",
+    toc: b.toc !== false,
+    images: b.images !== false,
+    large: b.large === true,
+  };
+}
 // 파일에서 온 값은 믿지 않는다. 모양과 길이를 확인한 값만 새 객체로 옮긴다.
 function readWork(j) {
   const text = (v, max) => {
@@ -95,6 +117,7 @@ function readWork(j) {
       return { id: aid, ...(links.get(aid) || { match: "unmatched", asset: null }) };
     }),
     assets: (j.assets || []).slice(0, LIMITS.entries).map(asset).filter(Boolean),
+    book: readBook(j.book),
   };
 }
 

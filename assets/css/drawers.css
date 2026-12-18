@@ -1,5 +1,5 @@
 /* =========================================================
-   아래쪽 접이식 영역: 제출 현황(명단 대조), 모든 게시물 모아보기, 재창작 준비.
+   아래쪽 접이식 영역: 제출 현황(명단 대조), 문집 만들기, 모든 게시물 모아보기, 재창작 준비.
    ========================================================= */
 
 /* 하단 전체 글 비교 접이식 서랍 */
@@ -107,7 +107,8 @@ body.has-project .rewrite-drawer {
 }
 
 .rewrite-drawer textarea,
-.roster-drawer textarea {
+.roster-drawer textarea,
+.book-drawer textarea {
   display: block;
   width: 100%;
   margin-top: 6px;
@@ -392,5 +393,93 @@ body.has-project .rewrite-drawer {
   .roster-table th,
   .roster-table td {
     padding: 8px 6px;
+  }
+}
+
+/* 문집 만들기: 표지 입력, 묶는 기준, 차례 미리 보기. 인쇄 모양은 print.css에 있다 */
+.book-fields,
+.book-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin-top: 14px;
+}
+
+.book-fields label,
+.book-choices label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.book-fields input,
+.book-choices select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.book-summary {
+  margin: 16px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.book-outline {
+  max-height: 320px;
+  margin: 8px 0 0;
+  padding: 8px 14px;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-pure);
+}
+
+.book-outline:empty {
+  display: none;
+}
+
+.book-outline li {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 14.5px;
+}
+
+.book-outline .book-toc-chapter {
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-weight: 700;
+}
+
+.book-outline .book-toc-chapter:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.book-outline .book-toc-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.book-outline .book-toc-no,
+.book-outline .book-toc-by,
+.book-outline .book-outline-more {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.book-drawer .book-caution {
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .book-fields,
+  .book-choices {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
