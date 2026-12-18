@@ -51,8 +51,32 @@ jobs:
           PLAYWRIGHT_PATH: ${{ runner.temp }}/pw/node_modules/playwright
         # pages.cjs는 공개 주소를 대상으로 하므로 배포 뒤에 따로 돌린다.
         run: |
-          for t in run fixes ux2 t03 extras more design safe layout keep offline structure roster book folio boards word; do
+          for t in run fixes ux2 t03 extras more design safe layout keep offline structure roster book folio boards word browsers; do
             echo "::group::$t"
             node tests/$t.cjs
             echo "::endgroup::"
           done
+
+  # 다른 브라우저 엔진(Firefox · WebKit)에서 주요 경로가 도는지 보는 연기 시험.
+  # Playwright의 Firefox·WebKit 빌드(리눅스)이며, 실제 사파리·삼성 인터넷·기기 확인을 대신하지 않는다.
+  other-browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright (시험 도구, 앱 의존성 아님)
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+      - name: Smoke test on ${{ matrix.browser }} (가상 자료 · 로컬 임시 출처)
+        env:
+          PLAYWRIGHT_PATH: ${{ runner.temp }}/pw/node_modules/playwright
+          PADLET_BROWSER: ${{ matrix.browser }}
+        run: node tests/browsers.cjs

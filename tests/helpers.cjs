@@ -4,7 +4,11 @@ const fs = require("fs"),
   path = require("path");
 // Playwright 위치와 브라우저 채널은 환경마다 다르므로 환경변수로 바꿀 수 있게 한다.
 //   PLAYWRIGHT_PATH=/path/to/node_modules/playwright  PLAYWRIGHT_CHANNEL=chrome
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
+const playwright = require(process.env.PLAYWRIGHT_PATH || "playwright");
+const { chromium } = playwright;
+// 다른 브라우저 엔진 확인(tests/browsers.cjs만 쓴다): PADLET_BROWSER=firefox 또는 webkit. 없으면 chromium.
+const engineName = ["firefox", "webkit"].includes(process.env.PADLET_BROWSER) ? process.env.PADLET_BROWSER : "chromium";
+const engine = playwright[engineName];
 const launchOptions = {
   headless: true,
   ...(process.env.PLAYWRIGHT_CHANNEL
@@ -45,6 +49,8 @@ async function openSaveOptions(page) {
 module.exports = {
   openSaveOptions,
   chromium,
+  engine,
+  engineName,
   launchOptions,
   asciiCopy,
   tmp,

@@ -27,6 +27,9 @@ const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
 const starts = (bytes, ...sig) => sig.every((x, i) => bytes[i] === x);
 const kindOf = (bytes) =>
   starts(bytes, 0x89, 0x50, 0x4e, 0x47) ? "png" : starts(bytes, 0x47, 0x49, 0x46, 0x38) ? "gif" : starts(bytes, 0xff, 0xd8, 0xff) ? "jpeg" : "other";
+// 브라우저에 그림을 건넬 때 알려 줄 형식. 형식을 적지 않으면 열지 않는 브라우저가 있을 수 있다.
+const typeOf = (bytes, kind) =>
+  kind !== "other" ? "image/" + kind : starts(bytes, 0x52, 0x49, 0x46, 0x46) && starts(bytes.subarray(8), 0x57, 0x45, 0x42, 0x50) ? "image/webp" : "";
 
 // 올린 그림 하나를 워드에 넣을 수 있는 모양으로 만든다. 열 수 없으면 null.
 //   · 사진(JPG)은 JPG로, 그 밖의 그림은 PNG로 다시 그린다(투명한 곳이 없는 WEBP는 JPG).
@@ -38,7 +41,7 @@ async function prepare(bytes) {
     bitmap = null;
   try {
     const kind = kindOf(bytes);
-    bitmap = await createImageBitmap(new Blob([bytes]));
+    bitmap = await createImageBitmap(new Blob([bytes], { type: typeOf(bytes, kind) }));
     const scale = Math.min(1, LONG_SIDE / Math.max(bitmap.width, bitmap.height));
     const width = Math.max(1, Math.round(bitmap.width * scale)),
       height = Math.max(1, Math.round(bitmap.height * scale));
