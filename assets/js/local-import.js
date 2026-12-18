@@ -1,4 +1,4 @@
-import { LIMITS } from "./config.js?v=2026.12.18";
+import { LIMITS } from "./config.js?v=2026.12.18-2";
 import {
   validPath,
   plainText,
@@ -7,13 +7,97 @@ import {
   utf8,
   sizeLabel,
   friendly,
-} from "./security.js?v=2026.12.18";
+} from "./security.js?v=2026.12.18-2";
 // Worker가 화면으로 돌려보낼 오류 문구. 영어 오류는 쉬운 안내로 감싼다.
 export const describeError = (error) =>
   friendly(
     error,
     "파일을 읽지 못했습니다. 파일이 손상되지 않았는지 확인하고 다시 올려 주세요.",
   );
+// ‘작업 이어하기 파일’: 하던 작업(전체 게시물·선택·고친 글·표시 옵션·첨부 연결 상태)을 담은 JSON.
+// 첨부파일 자체는 들어 있지 않고 파일 이름과 크기만 적혀 있다.
+export const WORK_KIND = "padlet-organizer-work";
+const WORK_BROKEN =
+  "작업 이어하기 파일을 읽을 수 없습니다. 파일이 손상되었거나 직접 고쳐진 것 같습니다. 다른 이어하기 파일이나 원래 게시물 파일을 올려 주세요.";
+const WORK_NEWER =
+  "이 작업 이어하기 파일은 더 새로운 앱에서 저장한 것이라 열 수 없습니다. 페이지를 새로고침한 뒤 다시 올려 주세요.";
+const SORTS = ["", "section", "author", "date", "title"];
+const LINK_STATES = ["exact", "user_confirmed", "user_unlinked", "ambiguous", "unmatched"];
+// 파일에서 온 값은 믿지 않는다. 모양과 길이를 확인한 값만 새 객체로 옮긴다.
+function readWork(j) {
+  const text = (v, max) => {
+    if (v === null || v === undefined) return "";
+    if (typeof v !== "string" || v.length > max) throw Error(WORK_BROKEN);
+    return v;
+  };
+  const id = (v, prefix) => {
+    if (typeof v !== "string" || !new RegExp(`^${prefix}-\\d{3,7}$`).test(v))
+      throw Error(WORK_BROKEN);
+    return v;
+  };
+  const asset = (v) => {
+    if (v === null || v === undefined) return null;
+    if (
+      typeof v !== "object" ||
+      typeof v.path !== "string" ||
+      !v.path ||
+      v.path.length > 1000 ||
+      !Number.isSafeInteger(v.size) ||
+      v.size < 0
+    )
+      throw Error(WORK_BROKEN);
+    return { path: v.path, size: v.size };
+  };
+  const project = j.project;
+  if (
+    !Array.isArray(project.attachments) ||
+    project.posts.length > LIMITS.entries * 4 ||
+    (j.links !== undefined && !Array.isArray(j.links)) ||
+    (j.assets !== undefined && !Array.isArray(j.assets))
+  )
+    throw Error(WORK_BROKEN);
+  const o = j.options && typeof j.options === "object" ? j.options : {};
+  const links = new Map();
+  for (const l of j.links || []) {
+    if (!l || typeof l !== "object") throw Error(WORK_BROKEN);
+    links.set(id(l.id, "A"), {
+      match: LINK_STATES.includes(l.match) ? l.match : "unmatched",
+      asset: asset(l.asset),
+    });
+  }
+  const savedAt = text(j.savedAt, 40);
+  return {
+    savedAt: Number.isNaN(Date.parse(savedAt)) ? "" : savedAt,
+    exportName: text(j.exportName, 200),
+    boardTitle: text(project.board?.title, 300),
+    options: {
+      author: o.author !== false,
+      date: o.date !== false,
+      comments: o.comments === true,
+      anonymize: o.anonymize === true,
+      sort: SORTS.includes(o.sort) ? o.sort : "",
+    },
+    posts: project.posts.map((p) => {
+      const from = p.provenance && typeof p.provenance === "object" ? p.provenance : {};
+      return {
+        id: id(p.id, "P"),
+        selected: p.selected !== false,
+        provenance: {
+          sourceFile: text(from.sourceFile, 300),
+          sheet: text(from.sheet, 300),
+          row: Number.isSafeInteger(from.row) && from.row > 0 ? from.row : null,
+        },
+      };
+    }),
+    attachments: project.attachments.map((a) => {
+      if (!a || typeof a !== "object") throw Error(WORK_BROKEN);
+      const aid = id(a.id, "A");
+      return { id: aid, ...(links.get(aid) || { match: "unmatched", asset: null }) };
+    }),
+    assets: (j.assets || []).slice(0, LIMITS.entries).map(asset).filter(Boolean),
+  };
+}
+
 export const fields = {
   title: "제목",
   body: "본문",
@@ -305,33 +389,37 @@ export async function readTable(file, encoding = "auto") {
   }
   if (/\.json$/i.test(file.name)) {
     const notOurs =
-      "이 JSON 파일은 열 수 없습니다. 이 앱으로 저장한 폴더·ZIP 안의 ‘01_원문/원문데이터.json’만 다시 열 수 있습니다.";
+      "이 JSON 파일은 열 수 없습니다. 이 앱이 저장한 ‘작업 이어하기 파일’이나, 저장한 폴더·ZIP 안의 ‘01_원문/원문데이터.json’만 다시 열 수 있습니다.";
     let j;
     try {
       j = JSON.parse(new TextDecoder().decode(bytes));
     } catch {
       throw Error(notOurs);
     }
-    if (j?.schemaVersion !== "1.0" || !Array.isArray(j.posts))
-      throw Error(notOurs);
+    // ‘작업 이어하기 파일’은 전체 게시물과 선택·연결 상태를 함께 담고 있다.
+    const isWork = j?.kind === WORK_KIND;
+    if (isWork && j.workVersion !== 1) throw Error(WORK_NEWER);
+    const src = isWork ? j.project : j;
+    if (src?.schemaVersion !== "1.0" || !Array.isArray(src.posts))
+      throw Error(isWork ? WORK_BROKEN : notOurs);
     const rows = [Object.keys(fields)];
     // 사용자가 직접 고친 정리본은 행 번호에 맞춰 따로 전달해 다시 열 때 되살린다.
     const edits = {};
-    for (const p of j.posts) {
-      if (typeof p.bodyOriginal !== "string")
-        throw Error(notOurs);
+    for (const p of src.posts) {
+      if (typeof p?.bodyOriginal !== "string")
+        throw Error(isWork ? WORK_BROKEN : notOurs);
       rows.push([
         p.titleOriginal ?? "",
         p.bodyOriginal,
         p.sectionName ??
-          j.sections?.find((s) => s.id === p.sectionId)?.name ??
+          src.sections?.find((s) => s.id === p.sectionId)?.name ??
           "",
         p.authorOriginal ?? "",
         p.createdAtOriginal ?? "",
         p.sourceUrl ?? "",
         (
           p.attachmentRefs ??
-          j.attachments
+          src.attachments
             ?.filter((a) => p.attachmentIds?.includes(a.id))
             .map((a) => a.reference || a.originalName || a.sourceUrl) ??
           []
@@ -344,7 +432,10 @@ export async function readTable(file, encoding = "auto") {
     }
     return {
       sourceFile: file.name,
-      sheets: [{ name: "표준 JSON", rows, links: {}, edits }],
+      sheets: [
+        { name: isWork ? "작업 이어하기" : "표준 JSON", rows, links: {}, edits },
+      ],
+      ...(isWork ? { work: readWork(j) } : {}),
     };
   }
   // 잘못된 종류의 파일을 올렸을 때는 무엇을 올려야 하는지까지 알려 준다.
@@ -573,4 +664,81 @@ export function relinkUnresolved(project, assets) {
     }
   }
   return { linked, ambiguous };
+}
+
+
+const sameName = (a, b) =>
+  a.split("/").at(-1).normalize("NFC") === b.split("/").at(-1).normalize("NFC");
+// 이어하기 파일에 적힌 ‘이 첨부는 이 파일과 연결돼 있었다’는 기록(hints)을, 다시 올린 파일과 대조해 되살린다.
+// 경로와 크기가 같은 파일, 없으면 이름과 크기가 같은 파일이 정확히 하나일 때만 연결한다.
+// 이번 화면에서 사용자가 직접 바꾼 연결(수동 연결·연결 해제)은 건드리지 않는다.
+export function restoreLinks(project, assets, hints) {
+  let linked = 0;
+  for (const a of project.attachments) {
+    const h = hints.get(a.id);
+    if (!h) continue;
+    if (
+      a.status === "linked_only" ||
+      ["user_confirmed", "user_unlinked"].includes(a.match?.status)
+    )
+      continue;
+    const sized = assets.filter((f) => f.bytes.length === h.size);
+    let found = sized.filter(
+      (f) => f.path.normalize("NFC") === h.path.normalize("NFC"),
+    );
+    if (!found.length) found = sized.filter((f) => sameName(f.path, h.path));
+    if (found.length !== 1) continue;
+    a.assetId = found[0].id;
+    a.match =
+      h.match === "user_confirmed"
+        ? { status: "user_confirmed", evidence: "사용자 수동 연결 (이어하기 파일에서 되살림)" }
+        : { status: "exact", evidence: "이어하기 파일에 적힌 파일과 이름·크기 일치" };
+    a.status = "discovered";
+    a.bytesReceived = found[0].bytes.length;
+    hints.delete(a.id);
+    linked++;
+  }
+  return linked;
+}
+
+// normalize()로 다시 만든 프로젝트 위에 이어하기 파일의 상태(선택, 원문 위치, 연결 해제, 연결 기록)를 얹는다.
+// 게시물·첨부 번호가 저장 당시와 다르면 파일이 손상된 것으로 보고 멈춘다.
+export function applyWork(project, work, assets) {
+  if (
+    work.posts.length !== project.posts.length ||
+    work.attachments.length !== project.attachments.length
+  )
+    throw Error(WORK_BROKEN);
+  project.posts.forEach((p, i) => {
+    const w = work.posts[i];
+    if (w.id !== p.id) throw Error(WORK_BROKEN);
+    p.selected = w.selected;
+    // 원문 추적: ‘어느 파일의 몇째 줄’은 이어하기 파일이 아니라 처음 올린 파일 기준으로 남긴다.
+    if (w.provenance.sourceFile && w.provenance.row)
+      p.provenance = { ...w.provenance };
+  });
+  if (work.boardTitle) project.board.title = work.boardTitle;
+  const hints = new Map();
+  project.attachments.forEach((a, i) => {
+    const w = work.attachments[i];
+    if (w.id !== a.id) throw Error(WORK_BROKEN);
+    if (a.status === "linked_only") return;
+    if (w.match === "user_unlinked") {
+      a.assetId = null;
+      a.match = { status: "user_unlinked", evidence: "사용자 연결 해제" };
+      a.status = "manual_required";
+      a.bytesReceived = 0;
+    } else if (w.asset) {
+      // 저장 당시 손으로 고른 연결은 이름이 같은 다른 파일로 대신하지 않는다. 같은 파일을 찾을 때까지 비워 둔다.
+      if (w.match === "user_confirmed" && a.assetId) {
+        a.assetId = null;
+        a.match = { status: "unmatched", evidence: "이어하기 파일: 연결했던 파일을 다시 올리면 되살아남" };
+        a.status = "manual_required";
+        a.bytesReceived = 0;
+      }
+      hints.set(a.id, { path: w.asset.path, size: w.asset.size, match: w.match });
+    }
+  });
+  const restored = restoreLinks(project, assets, hints);
+  return { hints, restored };
 }

@@ -1,5 +1,5 @@
-import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.18";
-import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.18";
+import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.18-2";
+import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.18-2";
 // Reused bytes are written once; the first selected referencing post owns the path.
 export function attachmentPath(p, asset, refs) {
   const ref = refs.find((a) => a.assetId === asset.id);
@@ -257,7 +257,7 @@ export function documents(p, assets, options = {}) {
   );
   return files;
 }
-export function finalize(p, assets, files, records, mode) {
+export function finalize(p, assets, files, records, mode, extra = {}) {
   files.set(
     "00_안내와목록/수집결과.json",
     utf8(
@@ -268,6 +268,7 @@ export function finalize(p, assets, files, records, mode) {
           mode,
           writeFailures: records.filter((r) => r.status === "failed").length,
           ...summary(p, assets, records),
+          ...extra,
         },
         null,
         2,
@@ -286,6 +287,7 @@ export function finalize(p, assets, files, records, mode) {
           scope: p.coverage.basis,
           diskConfirmed:
             mode === "folder" && records.every((r) => r.status === "saved"),
+          ...extra,
           records,
         },
         null,
@@ -294,16 +296,159 @@ export function finalize(p, assets, files, records, mode) {
     ),
   );
 }
-export function makeZip(files) {
+export function totalBytes(files) {
   let size = 0;
   for (const b of files.values()) size += b.length;
-  if (size > LIMITS.zip)
-    throw Error(
-      `저장할 자료가 ${sizeLabel(LIMITS.zip)}를 넘어 ZIP 하나로 만들 수 없습니다. 저장할 글의 체크를 줄여 나눠 저장하거나, 컴퓨터의 크롬·엣지에서 ‘폴더에 직접 저장’을 이용해 주세요.`,
-    );
+  return size;
+}
+function zipStore(files) {
   const input = Object.create(null);
   for (const [path, bytes] of files) input[path] = bytes;
   return fflate.zipSync(input, { level: 0 });
+}
+export function makeZip(files) {
+  if (totalBytes(files) > LIMITS.zip)
+    throw Error(
+      `저장할 자료가 ${sizeLabel(LIMITS.zip)}를 넘어 ZIP 하나로 만들 수 없습니다. 저장할 글의 체크를 줄여 나눠 저장하거나, 컴퓨터의 크롬·엣지에서 ‘폴더에 직접 저장’을 이용해 주세요.`,
+    );
+  return zipStore(files);
+}
+
+// 큰 자료 나눠 받기: ZIP 하나의 한도를 넘으면 여러 ZIP으로 나눈다.
+// 1번에는 글·목록만 담고 첨부파일은 2번부터 담는다. 폴더 구조가 같아서 같은 곳에 풀면 하나로 합쳐진다.
+// files는 documents()가 만든 목록(finalize 전)이다. 각 조각은 누를 때 makePartZip으로 따로 만든다.
+const SPLIT_GUIDE = "00_안내와목록/나눠받기_안내.txt";
+const isAttachmentPath = (path) =>
+  path.startsWith("03_첨부자료/") || path.startsWith("99_미연결파일/");
+export function splitPlan(p, assets, files, baseName, limit = LIMITS.zip) {
+  // 안내·목록 파일과 ZIP 머리말 몫을 남겨 둔다.
+  const budget = Math.floor(limit * 0.95);
+  const groups = [];
+  const pack = (paths, kind) => {
+    let current = [],
+      size = 0;
+    for (const path of paths) {
+      const n = files.get(path).length;
+      if (current.length && size + n > budget) {
+        groups.push({ kind, paths: current, bytes: size });
+        current = [];
+        size = 0;
+      }
+      current.push(path);
+      size += n;
+    }
+    if (current.length) groups.push({ kind, paths: current, bytes: size });
+  };
+  const paths = [...files.keys()];
+  pack(
+    paths.filter((x) => !isAttachmentPath(x)),
+    "글·목록",
+  );
+  pack(paths.filter(isAttachmentPath), "첨부파일");
+  const total = groups.length;
+  groups.forEach((g, i) => {
+    g.part = i + 1;
+    g.name = `${baseName}_${i + 1}-${total}.zip`;
+    // 실제 ZIP에 들어가는 파일 수: 안내 파일 하나, 1번에는 목록 두 개(manifest·수집결과)가 더 들어간다.
+    g.count = g.paths.length + (i === 0 ? 3 : 1);
+  });
+  // 이 목록(manifest)은 1번 ZIP에 들어간다. 1번에 든 파일만 packed이고,
+  // 다른 ZIP에 들어갈 파일은 planned(받았는지는 앱이 확인하지 못함)로 적는다.
+  const records = groups.flatMap((g) =>
+    g.paths.map((path) => ({
+      path,
+      bytes: files.get(path).length,
+      status: g.part === 1 ? "packed" : "planned",
+      part: g.part,
+      integrity: "not-checked",
+      hash: null,
+    })),
+  );
+  files.set(
+    SPLIT_GUIDE,
+    utf8(
+      [
+        `이 자료는 ZIP 하나의 한도(${sizeLabel(limit)})를 넘어 ZIP ${total}개로 나눠 받도록 만들었습니다.`,
+        "",
+        ...groups.map(
+          (g) =>
+            `${g.part}. ${g.name} · ${g.kind} · 파일 ${g.count}개 · 약 ${sizeLabel(g.bytes)}`,
+        ),
+        "",
+        "ZIP을 모두 받아 같은 폴더에 풀면 하나의 정리 폴더가 됩니다(안의 폴더 이름이 같아 서로 합쳐집니다).",
+        "첨부파일대조표.csv의 출력경로는 모두 풀어 합친 폴더 기준입니다.",
+        "manifest.json에서 status가 planned인 파일은 1번이 아닌 다른 ZIP에 들어 있다는 뜻입니다. 그 ZIP을 실제로 받았는지는 앱이 확인하지 못합니다.",
+      ].join("\r\n"),
+    ),
+  );
+  finalize(p, assets, files, records, "zip-split", {
+    split: {
+      parts: total,
+      thisPart: 1,
+      names: groups.map((g) => g.name),
+      filesInOtherParts: records.filter((r) => r.status === "planned").length,
+    },
+  });
+  return groups;
+}
+export function makePartZip(files, group) {
+  const part = new Map();
+  for (const path of group.paths) part.set(path, files.get(path));
+  part.set(SPLIT_GUIDE, files.get(SPLIT_GUIDE));
+  if (group.part === 1)
+    for (const path of [
+      "00_안내와목록/수집결과.json",
+      "00_안내와목록/manifest.json",
+    ])
+      part.set(path, files.get(path));
+  return zipStore(part);
+}
+
+// ‘작업 이어하기 파일’. 전체 게시물(체크 안 한 글 포함)과 선택·고친 글·표시 옵션·첨부 연결 상태를 담는다.
+// 첨부파일 자체는 넣지 않고 이름과 크기만 적는다. 작성자 가리기를 켜도 원래 이름이 들어간다(이어서 작업하려면 필요).
+// hints: 이전 이어하기 파일에서 넘어왔지만 아직 파일을 다시 올리지 않은 연결 기록.
+export function workFile(p, assets, state, hints = new Map()) {
+  const byId = new Map(assets.map((f) => [f.id, f]));
+  return utf8(
+    JSON.stringify(
+      {
+        kind: "padlet-organizer-work",
+        workVersion: 1,
+        appVersion: APP_VERSION,
+        savedAt: new Date().toISOString(),
+        notice:
+          "엽쌤의 패들렛 정리함 ‘작업 이어하기 파일’입니다. 원문과 작성자 이름이 그대로 들어 있고 첨부파일은 들어 있지 않습니다. 앱의 ‘패들렛 게시물 파일 올리기’ 칸에 올리면 하던 곳부터 이어집니다.",
+        exportName: state.exportName || "",
+        options: {
+          author: state.author !== false,
+          date: state.date !== false,
+          comments: !!state.comments,
+          anonymize: !!state.anonymize,
+          sort: state.sort || "",
+        },
+        // 다시 올려야 할 첨부파일 이름. 아직 다시 올리지 않았으면 이전 파일의 목록을 그대로 넘긴다.
+        assets: assets.length
+          ? assets.map((f) => ({ path: f.path, size: f.bytes.length }))
+          : state.pendingAssets || [],
+        links: p.attachments.map((a) => {
+          const f = a.assetId ? byId.get(a.assetId) : null;
+          const h = f ? null : hints.get(a.id);
+          return {
+            id: a.id,
+            match: h ? h.match : a.match?.status || "unmatched",
+            asset: f
+              ? { path: f.path, size: f.bytes.length }
+              : h
+                ? { path: h.path, size: h.size }
+                : null,
+          };
+        }),
+        project: p,
+      },
+      null,
+      1,
+    ),
+  );
 }
 export async function writeFile(root, path, bytes) {
   let stream;

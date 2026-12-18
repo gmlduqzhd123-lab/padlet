@@ -15,6 +15,9 @@ const modules = fs
 // 앱이 직접 만든 파일만 버전을 붙인다. vendor 파일은 파일 이름에 버전이 들어 있다.
 const LOCAL_REF = /(["'])(\.\/[\w-]+\.js)(\?v=[\w.-]+)?\1/g;
 const HTML_REF = /(\.\/assets\/(?:js|css)\/[\w-]+\.(?:js|css))(\?v=[\w.-]+)?/g;
+// 오프라인용 서비스 워커(sw.js)는 보관함 이름과 보관할 주소에 같은 버전을 쓴다.
+const swFile = path.join(root, "sw.js");
+const SW_VERSION = /const VERSION = "([\w.-]*)";/;
 
 function current() {
   const m = read(path.join(jsDir, "config.js")).match(
@@ -35,6 +38,11 @@ function collect() {
   found.push({ file: "index.html", ref: "meta app-version", v: meta?.[1] || "" });
   const shown = html.match(/<span id="appVersion">버전 ([\w.-]*)<\/span>/);
   found.push({ file: "index.html", ref: "#appVersion", v: shown?.[1] || "" });
+  found.push({
+    file: "sw.js",
+    ref: "VERSION",
+    v: read(swFile).match(SW_VERSION)?.[1] || "",
+  });
   return found;
 }
 function check() {
@@ -64,8 +72,18 @@ function set(version) {
       `<span id="appVersion">버전 ${version}</span>`,
     );
   fs.writeFileSync(index, html);
+  fs.writeFileSync(
+    swFile,
+    read(swFile).replace(SW_VERSION, `const VERSION = "${version}";`),
+  );
 }
-module.exports = { check };
+// sw.js가 보관하는 앱 파일 목록(버전 꼬리표를 뗀 경로). 시험에서 실제 파일과 대조한다.
+function shell() {
+  const src = read(swFile);
+  const list = src.slice(src.indexOf("const SHELL = ["), src.indexOf("];", src.indexOf("const SHELL = [")));
+  return [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+}
+module.exports = { check, shell };
 if (require.main === module) {
   const arg = process.argv[2];
   if (!arg) {
