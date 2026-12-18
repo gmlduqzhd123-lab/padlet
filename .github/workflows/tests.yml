@@ -38,6 +38,10 @@ jobs:
             echo "::error::앱 파일이 바뀌었는데 버전이 그대로입니다. node tools/set-version.cjs <새 버전> 을 실행하세요."
             exit 1
           fi
+      - name: Static check of app scripts (빠진 가져오기·잘못된 이름 검사, 개발 도구)
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/lint" eslint@9.39.5
+          "$RUNNER_TEMP/lint/node_modules/.bin/eslint" assets/js sw.js
       - name: Install Playwright (시험 도구, 앱 의존성 아님)
         run: |
           npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
@@ -47,7 +51,7 @@ jobs:
           PLAYWRIGHT_PATH: ${{ runner.temp }}/pw/node_modules/playwright
         # pages.cjs는 공개 주소를 대상으로 하므로 배포 뒤에 따로 돌린다.
         run: |
-          for t in run fixes ux2 t03 extras more design safe layout keep offline; do
+          for t in run fixes ux2 t03 extras more design safe layout keep offline structure; do
             echo "::group::$t"
             node tests/$t.cjs
             echo "::endgroup::"

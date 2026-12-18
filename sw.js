@@ -3,7 +3,7 @@
 // 보관하지 않는 것: 사용자가 올린 게시물·첨부·작업 내용. 그런 자료는 이 파일을 거치지도 않는다
 // (앱은 자료를 네트워크로 보내지 않고 탭의 메모리에서만 다룬다).
 // VERSION과 아래 목록의 ?v= 값은 tools/set-version.cjs가 config.js의 APP_VERSION과 함께 바꾼다.
-const VERSION = "2026.12.18-2";
+const VERSION = "2026.12.18-3";
 const PREFIX = "padlet-app-";
 const CACHE = PREFIX + VERSION;
 const v = (path) => `${path}?v=${VERSION}`;
@@ -12,7 +12,14 @@ const SHELL = [
   "index.html",
   "manifest.webmanifest",
   "qr.svg",
-  v("assets/css/app.css"),
+  v("assets/css/base.css"),
+  v("assets/css/start.css"),
+  v("assets/css/result.css"),
+  v("assets/css/list-detail.css"),
+  v("assets/css/drawers.css"),
+  v("assets/css/dialogs.css"),
+  v("assets/css/print.css"),
+  v("assets/css/overrides.css"),
   v("assets/js/app-guard.js"),
   v("assets/js/app-install.js"),
   v("assets/js/app-offline.js"),
@@ -25,12 +32,21 @@ const SHELL = [
   v("assets/js/rewrite-prep.js"),
   v("assets/js/rewrite-ui.js"),
   v("assets/js/security.js"),
+  v("assets/js/ui-detail.js"),
+  v("assets/js/ui-docs.js"),
+  v("assets/js/ui-dom.js"),
+  v("assets/js/ui-import.js"),
+  v("assets/js/ui-list.js"),
+  v("assets/js/ui-project.js"),
+  v("assets/js/ui-sample.js"),
+  v("assets/js/ui-save.js"),
+  v("assets/js/ui-state.js"),
+  v("assets/js/ui-view.js"),
   v("assets/js/worker-client.js"),
   "assets/vendor/fflate-0.8.2.js",
   "assets/vendor/xlsx-0.20.3.min.js",
   "assets/fonts/Pretendard-Medium.subset.woff2",
   "assets/fonts/Pretendard-Bold.subset.woff2",
-  "assets/fonts/Pretendard-ExtraBold.subset.woff2",
   "assets/icons/icon-192.png",
   "assets/icons/icon-512.png",
   "assets/icons/icon-maskable-512.png",

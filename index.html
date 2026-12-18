@@ -7,7 +7,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
-    <meta name="app-version" content="2026.12.18-2" />
+    <meta name="app-version" content="2026.12.18-3" />
     <title>엽쌤의 패들렛 정리함</title>
     <meta name="description" content="패들렛 게시물과 첨부 파일을 한곳에 모아 정리하고 폴더·ZIP으로 저장하는 도구" />
     <!-- 링크 공유 미리보기 (카카오톡·문자 등) -->
@@ -33,14 +33,22 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="패들렛 정리함" />
-    <link rel="stylesheet" href="./assets/css/app.css?v=2026.12.18-2" />
+    <!-- 스타일은 영역별 파일이다. 아래 순서를 바꾸지 않는다(뒤 파일이 앞 파일을 덮어쓴다). -->
+    <link rel="stylesheet" href="./assets/css/base.css?v=2026.12.18-3" />
+    <link rel="stylesheet" href="./assets/css/start.css?v=2026.12.18-3" />
+    <link rel="stylesheet" href="./assets/css/result.css?v=2026.12.18-3" />
+    <link rel="stylesheet" href="./assets/css/list-detail.css?v=2026.12.18-3" />
+    <link rel="stylesheet" href="./assets/css/drawers.css?v=2026.12.18-3" />
+    <link rel="stylesheet" href="./assets/css/dialogs.css?v=2026.12.18-3" />
+    <link rel="stylesheet" href="./assets/css/print.css?v=2026.12.18-3" />
+    <link rel="stylesheet" href="./assets/css/overrides.css?v=2026.12.18-3" />
     <!-- 엑셀 라이브러리(xlsx)는 파일을 읽는 Worker에서만 불러온다. -->
     <script defer src="./assets/vendor/fflate-0.8.2.js"></script>
-    <script defer src="./assets/js/app-guard.js?v=2026.12.18-2"></script>
-    <script type="module" src="./assets/js/app.js?v=2026.12.18-2"></script>
-    <script type="module" src="./assets/js/app-install.js?v=2026.12.18-2"></script>
-    <script type="module" src="./assets/js/app-qr.js?v=2026.12.18-2"></script>
-    <script type="module" src="./assets/js/app-offline.js?v=2026.12.18-2"></script>
+    <script defer src="./assets/js/app-guard.js?v=2026.12.18-3"></script>
+    <script type="module" src="./assets/js/app.js?v=2026.12.18-3"></script>
+    <script type="module" src="./assets/js/app-install.js?v=2026.12.18-3"></script>
+    <script type="module" src="./assets/js/app-qr.js?v=2026.12.18-3"></script>
+    <script type="module" src="./assets/js/app-offline.js?v=2026.12.18-3"></script>
   </head>
   <body>
     <a class="skip-link" id="skipLink" href="#import">자료 가져오기로 건너뛰기</a>
@@ -451,7 +459,7 @@
       <footer>
         <div class="footer-inner">
           <span>모든 자료는 서버로 전송되지 않으며 현재 브라우저 탭에서만 안전하게 처리됩니다.</span>
-          <span id="appVersion">버전 2026.12.18-2</span>
+          <span id="appVersion">버전 2026.12.18-3</span>
           <span id="offlineStatus" class="offline-status" aria-live="polite"></span>
           <p class="copyright">
             © 2026 엽쌤. All rights reserved. ·

@@ -1,0 +1,100 @@
+/* =========================================================
+   대화상자: 앱 설치 안내, QR, 이미지 크게 보기, 열 연결 고치기.
+   ========================================================= */
+
+/* 앱 설치 / QR 모달 */
+.qr-dialog {
+  text-align: center;
+  width: min(520px, calc(100vw - 32px));
+}
+
+.qr-image {
+  display: block;
+  width: min(100%, 62vh, 420px);
+  height: auto;
+  margin: 8px auto;
+  image-rendering: pixelated;
+}
+
+.qr-url {
+  margin: 0 0 4px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  word-break: break-all;
+}
+
+.install-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 24px 22px 20px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  word-break: keep-all;
+  box-shadow: var(--shadow-md);
+}
+
+.install-dialog::backdrop {
+  background: rgba(20, 32, 25, 0.55);
+}
+
+.install-dialog h2 {
+  font-size: 20px;
+  margin: 0;
+}
+
+.install-sub {
+  margin: 4px 0 12px;
+  color: var(--text-muted);
+  font-size: 14.5px;
+}
+
+.install-dialog ol {
+  padding-left: 22px;
+}
+
+.install-note {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font-size: 14.5px;
+}
+
+.install-external,
+.install-close {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.install-external {
+  margin-top: 12px;
+  background: var(--accent);
+  color: #fbf9f4;
+  text-decoration: none;
+}
+
+.install-close {
+  margin-top: 14px;
+}
+
+.image-dialog {
+  max-width: min(92vw, 900px);
+}
+
+.image-dialog img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto 10px;
+  border-radius: 10px;
+}
+
+.mapping-dialog {
+  width: min(720px, calc(100vw - 32px));
+  overflow-y: auto;
+}

@@ -1,0 +1,707 @@
+/* =========================================================
+   결과 화면 위쪽: 완료 배너와 저장 버튼, 표시·저장 옵션, 숫자 카드, 첨부 추가 줄, 검색·필터, 나눠 받기 목록.
+   ========================================================= */
+
+.result-action-banner {
+  background: linear-gradient(135deg, #f2f7f3 0%, #fbf9f5 100%);
+  border: 1.5px solid #9ab3a5;
+  box-shadow: var(--shadow-md);
+}
+
+.result-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.result-banner-title {
+  flex: 1;
+  min-width: 260px;
+}
+
+.result-banner-title p {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+}
+
+.result-quick-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.export-name-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 440px;
+}
+
+.export-name-inline label {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.export-name-inline input {
+  min-height: 40px;
+  font-weight: 600;
+}
+
+.result-main-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#saveZip {
+  box-shadow: var(--shadow-btn);
+}
+
+.folder-save-group,
+.attach-local-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.attach-local-group input[type="file"] {
+  width: auto;
+  max-width: 240px;
+  min-height: 36px;
+  padding: 4px 8px;
+}
+
+.capability-note {
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.tool-badge {
+  display: inline-block;
+  margin: 0;
+  padding: 5px 11px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.status-callout,
+.status-banner {
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.save-result-box {
+  background: var(--surface-pure);
+  border: 1.5px solid var(--accent);
+}
+
+/* 숫자 요약 대시보드 카드 4개 */
+.summary-dashboard {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.metric-card {
+  flex-direction: column;
+  text-align: left;
+  margin: 0;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.metric-card:hover:not(:disabled) {
+  background: var(--surface-pure);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.metric-card.active {
+  background: #eff5f1;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.metric-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.metric-value {
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.metric-value.accent-text {
+  color: var(--accent);
+}
+
+.metric-value.success-text {
+  color: #166534;
+}
+
+.metric-value.warn-text {
+  color: var(--warn);
+}
+
+.metric-card small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.attach-add-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.attach-add-bar button {
+  width: auto;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.attach-add-status {
+  margin: 0;
+  flex: 1;
+  min-width: 200px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.attach-add-status:empty {
+  display: none;
+}
+
+.unlinked-bar {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* 검색 & 필터 툴바 */
+.filter-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.filter-search {
+  flex: 1.6;
+  min-width: 180px;
+  margin: 0;
+}
+
+.filter-select {
+  flex: 1;
+  min-width: 140px;
+  margin: 0;
+}
+
+.filter-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.doc-options {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.doc-options-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.save-privacy-note {
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.zip-preview-details {
+  margin-top: 12px;
+}
+
+.zip-preview-folders {
+  margin: 8px 0;
+  padding-left: 20px;
+  font-size: 14.5px;
+}
+
+.zip-preview-list {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.result-count {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.import-note {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.import-note:empty {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .result-quick-controls {
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .export-name-inline {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 760px) {
+  .attach-add-bar button {
+    width: 100%;
+  }
+
+  .sample-btn,
+  .result-main-buttons,
+  .result-main-buttons button {
+    width: 100%;
+  }
+
+  .filter-search,
+  .filter-select,
+  .filter-btns {
+    flex-basis: 100%;
+  }
+
+  .filter-btns button {
+    flex: 1;
+  }
+
+  .attach-local-group input[type="file"] {
+    max-width: 100%;
+    width: 100%;
+  }
+}
+
+.result-banner-title h1 {
+  font-size: 22px;
+  line-height: 1.3;
+  margin: 0 0 4px;
+}
+
+.result-banner-title p {
+  font-size: 14.5px;
+}
+
+.result-quick-controls {
+  gap: 10px;
+}
+
+.save-extras {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+  margin-top: 12px;
+}
+
+.save-extras > details {
+  margin-top: 0;
+}
+
+.summary-dashboard {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.metric-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: baseline;
+  padding: 10px 16px;
+}
+
+.metric-label {
+  grid-column: 1 / -1;
+}
+
+.metric-value {
+  font-size: 22px;
+  margin: 2px 0 0;
+}
+
+.filter-toolbar {
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+/* 열 연결 고치기 버튼은 문서 옵션 줄 끝에 둔다 */
+.doc-options .link-btn {
+  margin-left: auto;
+}
+
+.save-extras > details[open] {
+  grid-column: 1 / -1;
+}
+
+.attach-add-bar {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.attach-add-bar .unlinked-bar {
+  flex: 1 1 320px;
+  margin: 0;
+  padding: 7px 12px;
+}
+
+.attach-add-bar .unlinked-bar:empty {
+  display: none;
+}
+
+.link-btn {
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (min-width: 761px) {
+  /* 넓은 화면에서는 상단바의 ‘처음으로’ 하나만 둔다 */
+  .result-main-buttons .reset-btn {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .result-banner-title h1 {
+    font-size: 19px;
+  }
+
+  .result-banner-title p {
+    font-size: 14px;
+  }
+
+  .result-main-buttons {
+    display: grid;
+    gap: 8px;
+  }
+
+  .result-main-buttons button {
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 14.5px;
+  }
+
+  .result-main-buttons #saveZip,
+  .result-main-buttons .reset-btn {
+    grid-column: 1 / -1;
+  }
+
+  .result-banner-title p:not(.sample-guide) {
+    display: none;
+  }
+
+  .doc-options-label {
+    flex-basis: 100%;
+  }
+
+  .doc-options .link-btn {
+    margin-left: 0;
+  }
+
+  .save-extras {
+    gap: 8px;
+  }
+
+  .filter-select {
+    flex: 1 1 calc(50% - 5px);
+  }
+}
+
+/* 표시·저장 옵션: 문서 표시·이름 가리기·폴더 저장·파일 미리 보기를 한곳에 접어 둔다 */
+.save-options {
+  margin-top: 12px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.save-options-title {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.save-options-summary {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.save-options > .doc-options {
+  margin-top: 4px;
+}
+
+.save-options > .save-extras {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 12px 0 10px;
+  padding-top: 12px;
+  border-top: 1px dashed #e4dccb;
+}
+
+/* 숫자 카드 이름: 넓은 화면은 긴 이름, 휴대폰은 짧은 이름 */
+.label-narrow {
+  display: none;
+}
+
+/* 필터·정렬: 넓은 화면에서는 예전처럼 한 줄에 펼쳐 두고, 휴대폰에서만 버튼 뒤로 접는다 */
+.filter-toggle {
+  display: none;
+}
+
+.filter-more {
+  display: contents;
+}
+
+@media (min-width: 761px) and (max-width: 1024px) {
+  .metric-card {
+    padding: 10px 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  body.has-project .result-main-buttons .reset-btn {
+    display: none;
+  }
+
+  /* 숫자 카드 4개를 한 줄로 */
+  .summary-dashboard {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .metric-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 6px 4px;
+    min-height: 56px;
+  }
+
+  .metric-card small {
+    display: none;
+  }
+
+  /* 긴 이름은 화면에서만 감추고 화면 낭독기에는 남긴다(짧은 이름은 aria-hidden) */
+  .label-wide {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .label-narrow {
+    display: inline;
+  }
+
+  .metric-label {
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .metric-value {
+    font-size: 20px;
+    margin: 0;
+  }
+
+  /* 검색은 늘 보이고, 섹션·유형·순서는 ‘필터·정렬’ 버튼으로 연다 */
+  .filter-toolbar {
+    gap: 8px;
+  }
+
+  .filter-search {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+
+  .filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .filter-more {
+    display: none;
+  }
+
+  .filter-more.open {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-basis: 100%;
+  }
+
+  .filter-more .filter-select {
+    flex: 0 0 auto;
+  }
+
+  .save-options {
+    padding: 2px 14px;
+  }
+
+  .save-options-summary {
+    flex-basis: 100%;
+  }
+}
+
+.split-save {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--surface-pure);
+}
+
+.split-title {
+  display: block;
+  font-size: 15px;
+}
+
+.split-intro {
+  margin: 6px 0 10px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.split-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.split-parts li {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.split-part {
+  text-align: left;
+}
+
+.split-part-state {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 761px) and (max-width: 1024px) {
+  /* 태블릿: 버튼 4개를 한 줄에 같은 너비로 */
+  .result-main-buttons {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .result-main-buttons button {
+    padding: 8px 8px;
+    font-size: 14px;
+    line-height: 1.3;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 760px) {
+  /* 휴대폰: ZIP 한 줄, 그 아래 복사·인쇄·이어하기 저장을 세 칸으로 */
+  .result-main-buttons {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .result-main-buttons button:not(#saveZip):not(.reset-btn) {
+    padding: 6px 4px;
+    font-size: 13.5px;
+    line-height: 1.3;
+    white-space: normal;
+  }
+
+  .split-part {
+    width: 100%;
+  }
+}

@@ -1,0 +1,301 @@
+/* =========================================================
+   시작 화면: 소개 카드, 내보내기 안내 3단계, 올리기 상자.
+   ========================================================= */
+
+.start-screen {
+  max-width: 980px;
+  margin: 8px auto 0;
+}
+
+.start-card {
+  padding: 44px 48px;
+}
+
+.start-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.sample-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 22px;
+  border-radius: 14px;
+  background: #fdfaf2;
+  border: 1.5px solid #dccba8;
+  color: #4f3d1b;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  box-shadow: 0 4px 12px rgba(138, 109, 59, 0.08);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.sample-btn:hover:not(:disabled) {
+  background: #f5ebd6;
+  border-color: #c7b183;
+  color: #382a10;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(138, 109, 59, 0.14);
+}
+
+.start-hero-body p {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: #546058;
+  line-height: 1.65;
+  letter-spacing: -0.015em;
+  max-width: 660px;
+}
+
+/* 패들렛 파일 준비 방법 3단계 바 */
+.export-guide-bar {
+  margin-top: 28px;
+  margin-bottom: 24px;
+  padding: 15px 22px;
+  border-radius: 16px;
+  background: #f3efe4;
+  border: 1px solid #e4dccb;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 14.5px;
+}
+
+.guide-title {
+  font-weight: 800;
+  color: var(--accent);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.guide-steps {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: #39473e;
+  font-weight: 600;
+}
+
+.guide-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.guide-step strong {
+  font-weight: 700;
+  color: #162820;
+}
+
+.guide-step b {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.guide-arrow {
+  color: #968f7f;
+  font-weight: 600;
+}
+
+/* 직관적인 2단계 업로드 카드 그리드 */
+.upload-steps-grid {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 20px;
+  margin-bottom: 18px;
+}
+
+.upload-step-box {
+  position: relative;
+  border-radius: var(--radius-xl);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 272px;
+  transition: all 0.18s ease;
+}
+
+.primary-upload-box {
+  background: linear-gradient(180deg, #f3f7f4 0%, #edf3ef 100%);
+  border: 1.5px solid #9ab3a5;
+  cursor: pointer;
+}
+
+.primary-upload-box:hover,
+.primary-upload-box.drag-over {
+  background: linear-gradient(180deg, #ecf4ef 0%, #e4eee8 100%);
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(30, 58, 47, 0.1);
+}
+
+.secondary-upload-box {
+  background: #f7f4ec;
+  border: 1px solid #e2dac9;
+}
+
+.secondary-upload-box:hover,
+.secondary-upload-box.drag-over {
+  border-color: #c8beaa;
+  box-shadow: var(--shadow-sm);
+}
+
+.upload-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.upload-icon-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.upload-icon-box.primary {
+  background: var(--accent);
+  color: #f7f4ec;
+}
+
+.upload-icon-box.secondary {
+  background: #e9e2d2;
+  color: #3c493f;
+}
+
+.upload-step-badge {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #f7f4ec;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.upload-step-badge.optional {
+  background: #e7e0d0;
+  color: #544d3f;
+}
+
+.upload-step-body strong {
+  display: block;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #162820;
+  margin-bottom: 8px;
+}
+
+.upload-step-body p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: #556259;
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+}
+
+.upload-step-body code {
+  background: rgba(255, 255, 255, 0.75);
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-family: inherit;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.upload-card-action {
+  margin-top: 24px;
+}
+
+.upload-trigger-btn {
+  width: 100%;
+  min-height: 52px;
+  padding: 15px 20px;
+  border-radius: 14px;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.upload-trigger-btn.primary {
+  background: var(--accent);
+  color: #fbf9f4;
+  border: none;
+  box-shadow: var(--shadow-btn);
+}
+
+.upload-trigger-btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.upload-trigger-btn.secondary {
+  background: var(--surface-pure);
+  color: #25332b;
+  border: 1px solid #d6cebe;
+  font-size: 15px;
+}
+
+.upload-trigger-btn.secondary:hover:not(:disabled) {
+  background: #fdfcf9;
+  border-color: #b8ae99;
+}
+
+.upload-trigger-btn.secondary.has-files {
+  background: #edf4ef;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .start-hero-body p {
+    font-size: 15px;
+  }
+
+  .upload-steps-grid,
+  .options-row,
+  .grid,
+  #mapping,
+  .mapping-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .upload-step-box {
+    min-height: 0;
+    padding: 22px 20px;
+  }
+}
