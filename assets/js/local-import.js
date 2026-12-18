@@ -1,4 +1,4 @@
-import { LIMITS } from "./config.js?v=2026.12.18-6";
+import { LIMITS } from "./config.js?v=2026.12.18-7";
 import {
   validPath,
   plainText,
@@ -7,7 +7,8 @@ import {
   utf8,
   sizeLabel,
   friendly,
-} from "./security.js?v=2026.12.18-6";
+} from "./security.js?v=2026.12.18-7";
+import { readBoards } from "./boards.js?v=2026.12.18-7";
 // Worker가 화면으로 돌려보낼 오류 문구. 영어 오류는 쉬운 안내로 감싼다.
 export const describeError = (error) =>
   friendly(
@@ -46,7 +47,7 @@ function readBook(b) {
     editor: line(b.editor, 200),
     date: line(b.date, 200),
     preface: line(b.preface, 8000),
-    group: ["section", "author", "none"].includes(b.group) ? b.group : "section",
+    group: ["section", "author", "board", "month", "none"].includes(b.group) ? b.group : "section",
     breaks: ["chapter", "post", "none"].includes(b.breaks) ? b.breaks : "chapter",
     toc: b.toc !== false,
     images: b.images !== false,
@@ -233,6 +234,37 @@ export function unusedColumns(headers, mapping) {
     .map((h, i) => (used.has(i) ? "" : String(h ?? "").trim()))
     .filter(Boolean);
 }
+// 파일 하나에서 쓸 시트와 열 연결을 자동으로 정한다. 본문 열이 있는 첫 시트를 쓰고,
+// 없으면 제목이나 첨부 열이 있는 첫 시트를 쓴다. 그것도 없으면 null.
+export function pickSheet(table) {
+  let fallback = null;
+  for (let index = 0; index < table.sheets.length; index++) {
+    const headers = table.sheets[index].rows[0] || [];
+    const map = suggest(headers);
+    if (map.body >= 0) return { index, map };
+    if (!fallback && (map.title >= 0 || map.attachment >= 0)) fallback = { index, map };
+  }
+  return fallback;
+}
+
+// 자동으로 정한 열 연결에서 빠진 것을 적어, 자료가 말없이 빠지지 않게 한다.
+export function boardNotes(table, pick) {
+  const headers = table.sheets[pick.index].rows[0] || [];
+  const notes = [];
+  const missing = ["title", "body", "section", "author", "date", "attachment"]
+    .filter((f) => pick.map[f] < 0)
+    .map((f) => fields[f]);
+  if (missing.length) notes.push(`${missing.join("·")} 열을 찾지 못해 그 정보 없이 합쳤습니다.`);
+  const unused = unusedColumns(headers, pick.map);
+  if (unused.length)
+    notes.push(`쓰지 않은 열: ${unused.slice(0, 6).join(", ")}${unused.length > 6 ? ` 외 ${unused.length - 6}개` : ""}.`);
+  if (table.sheets.length > 1)
+    notes.push(`시트 ${table.sheets.length}개 가운데 ‘${table.sheets[pick.index].name}’ 시트를 읽었습니다.`);
+  if (table.encodingAuto && table.encoding && table.encoding !== "utf-8")
+    notes.push(`글자 인코딩을 ${String(table.encoding).toUpperCase()}(으)로 자동 판별했습니다.`);
+  return notes;
+}
+
 export function parseCsv(text) {
   text = text.replace(/^\uFEFF/, "");
   const rows = [];
@@ -434,6 +466,12 @@ export async function readTable(file, encoding = "auto") {
     const src = isWork ? j.project : j;
     if (src?.schemaVersion !== "1.0" || !Array.isArray(src.posts))
       throw Error(isWork ? WORK_BROKEN : notOurs);
+    let boards;
+    try {
+      boards = readBoards(src);
+    } catch {
+      throw Error(isWork ? WORK_BROKEN : notOurs);
+    }
     const rows = [Object.keys(fields)];
     // 사용자가 직접 고친 정리본은 행 번호에 맞춰 따로 전달해 다시 열 때 되살린다.
     const edits = {};
@@ -468,6 +506,8 @@ export async function readTable(file, encoding = "auto") {
         { name: isWork ? "작업 이어하기" : "표준 JSON", rows, links: {}, edits },
       ],
       ...(isWork ? { work: readWork(j) } : {}),
+      // 여러 보드를 합친 자료였다면 보드 기록도 함께 넘긴다.
+      boards,
     };
   }
   // 잘못된 종류의 파일을 올렸을 때는 무엇을 올려야 하는지까지 알려 준다.

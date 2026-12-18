@@ -1,5 +1,5 @@
 // 가져오기: 게시물 파일 읽기, 열 연결, 첨부 추가, 이어하기 파일 되살리기, 끌어다 놓기.
-import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.18-6";
+import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.18-7";
 import {
   fields,
   suggest,
@@ -8,16 +8,18 @@ import {
   unusedColumns,
   applyWork,
   restoreLinks,
-} from "./local-import.js?v=2026.12.18-6";
-import { summary } from "./export.js?v=2026.12.18-6";
-import { friendly } from "./security.js?v=2026.12.18-6";
-import { LIMITS } from "./config.js?v=2026.12.18-6";
-import { S } from "./ui-state.js?v=2026.12.18-6";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-6";
-import { installProject, setBusy, placeImportControls } from "./ui-project.js?v=2026.12.18-6";
-import { render } from "./ui-list.js?v=2026.12.18-6";
-import { applyBook } from "./ui-book.js?v=2026.12.18-6";
-import { applyFolio } from "./ui-folio.js?v=2026.12.18-6";
+} from "./local-import.js?v=2026.12.18-7";
+import { summary } from "./export.js?v=2026.12.18-7";
+import { friendly } from "./security.js?v=2026.12.18-7";
+import { LIMITS } from "./config.js?v=2026.12.18-7";
+import { S } from "./ui-state.js?v=2026.12.18-7";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-7";
+import { installProject, setBusy, placeImportControls } from "./ui-project.js?v=2026.12.18-7";
+import { render } from "./ui-list.js?v=2026.12.18-7";
+import { applyBook } from "./ui-book.js?v=2026.12.18-7";
+import { applyFolio } from "./ui-folio.js?v=2026.12.18-7";
+import { importBoards } from "./ui-boards.js?v=2026.12.18-7";
+import { restoreBoards } from "./boards.js?v=2026.12.18-7";
 
 let autoImportTimer = null;
 export function cancelAutoImport() {
@@ -152,6 +154,12 @@ $("dataFile").onchange = async () => {
     text("dataFileLabel", "엑셀 · CSV 파일 찾아보기");
     return;
   }
+  // 게시물 파일을 여러 개 고르면 보드마다 읽어 한 자료로 잇는다(여러 보드 합치기).
+  if ($("dataFile").files.length > 1) {
+    text("dataFileLabel", `선택됨: 게시물 파일 ${$("dataFile").files.length}개`);
+    await importBoards([...$("dataFile").files]);
+    return;
+  }
   text("dataFileLabel", `선택됨: ${file.name}`);
   setBusy(true);
   try {
@@ -274,6 +282,8 @@ async function executeLocalImport() {
     const next = normalize(S.table, sheetIndex, map, nextAssets);
     // 이어하기 파일이면 선택·원문 위치·첨부 연결 상태를 그 위에 되살린다.
     const resumed = S.table.work ? applyWork(next, S.table.work, nextAssets) : null;
+    // 여러 보드를 합쳐 저장한 파일이면 보드 기록(어느 글이 어느 보드인지)을 되살린다.
+    restoreBoards(next, S.table.boards);
     if (!next.posts.length)
       throw Error(
         "⚠️ 이 파일에서 게시물을 한 건도 찾지 못했습니다. 제목 줄만 있는 파일이거나, 엑셀이라면 자료가 다른 시트에 있을 수 있습니다. 아래 설정에서 시트를 바꿔 보세요.",
@@ -440,8 +450,9 @@ if (dropZone) {
       (f) => !/\.(csv|xlsx|json)$/i.test(f.name),
     );
     if (dataCandidates.length) {
+      // 게시물 파일을 여러 개 놓으면 모두 받아 여러 보드로 합친다.
       const dt = new DataTransfer();
-      dt.items.add(dataCandidates[0]);
+      for (const f of dataCandidates) dt.items.add(f);
       $("dataFile").files = dt.files;
     }
     if (attachCandidates.length) {

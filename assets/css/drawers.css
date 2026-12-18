@@ -507,3 +507,82 @@ body.has-project .rewrite-drawer {
   color: var(--text-muted);
   font-size: 13.5px;
 }
+
+/* ── 여러 보드 합치기 ── */
+.boards-summary {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.boards-summary:empty,
+.boards-month-note:empty {
+  display: none;
+}
+.boards-actions {
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 8px;
+}
+.boards-hint {
+  font-size: 13.5px;
+}
+.boards-heading {
+  margin: 20px 0 0;
+  font-size: 16px;
+}
+.boards-list {
+  border-top: 1px solid var(--border);
+}
+.boards-what label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-weight: 700;
+}
+.boards-list .boards-what input {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 420px;
+}
+.boards-what small {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+.boards-what .boards-note {
+  color: var(--text);
+}
+.boards-month-note {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+}
+.boards-months li {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  border-color: var(--border);
+  background: var(--surface-soft);
+}
+.boards-skipped {
+  margin: 10px 0 0;
+  padding: 12px 16px;
+  border: 1px solid var(--warn);
+  border-radius: 12px;
+  background: var(--warn-soft);
+}
+.boards-skipped h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.boards-skipped ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+.boards-tip {
+  margin: 16px 0 0;
+  font-size: 13.5px;
+}

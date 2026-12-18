@@ -1,8 +1,11 @@
 // 문집: 체크한 글을 표지·머리말·차례·묶음(장)으로 엮는 인쇄용 문서의 뼈대를 만든다.
 // 화면(DOM)에 의존하지 않는 계산만 둔다. 게시물 자료는 읽기만 하고 고치지 않는다.
 // 없는 정보(작성자·작성일)는 지어내지 않고 그 줄을 뺀다.
+import { monthOf, monthLabel, NO_MONTH } from "./boards.js?v=2026.12.18-7";
+
 export const BOOK_LIMITS = { title: 60, line: 60, preface: 2000 };
-export const BOOK_GROUPS = ["section", "author", "none"];
+// 묶는 기준: 섹션(모둠) · 글쓴이 · 보드(여러 보드를 합친 자료) · 달(작성일) · 묶지 않기.
+export const BOOK_GROUPS = ["section", "author", "board", "month", "none"];
 export const BOOK_BREAKS = ["chapter", "post", "none"];
 export const BOOK_DEFAULTS = {
   title: "",
@@ -65,14 +68,25 @@ export function bookModel(project, posts, settings, view = {}, images = new Map(
       const name = String(authorOf(p) ?? "").trim();
       if (name) put("a:" + name, name, name, p);
       else put("a:", NO_AUTHOR, null, p);
+    } else if (settings.group === "board") {
+      // 보드 기록은 여러 보드를 합친 자료에만 있다. 없으면 나눌 기준이 없는 것으로 본다.
+      const index = (project.boards || []).findIndex((b) => b.id === p.boardId);
+      if (index >= 0) put("b:" + p.boardId, project.boards[index].title, index, p);
+      else put("b:", "", Infinity, p);
+    } else if (settings.group === "month") {
+      const key = monthOf(p.createdAtOriginal);
+      if (key) put("m:" + key, monthLabel(key), key, p);
+      else put("m:", NO_MONTH, null, p);
     } else put("all", "", 0, p);
   }
   let list = [...buckets.entries()].map(([key, b]) => ({ key, ...b }));
-  if (settings.group === "section") list.sort((a, b) => a.rank - b.rank);
+  if (settings.group === "section" || settings.group === "board") list.sort((a, b) => a.rank - b.rank);
+  else if (settings.group === "month")
+    list.sort((a, b) => (a.rank === null) - (b.rank === null) || String(a.rank).localeCompare(String(b.rank)));
   else if (settings.group === "author")
     list.sort((a, b) => (a.rank === null) - (b.rank === null) || String(a.rank).localeCompare(String(b.rank), "ko", { numeric: true }));
   // 나눌 기준이 없으면(전부 섹션 없음, 전부 작성자 없음, ‘나누지 않기’) 묶음 제목 없이 이어서 싣는다.
-  const grouped = settings.group !== "none" && !(list.length === 1 && (list[0].key === "s:" || list[0].key === "a:"));
+  const grouped = settings.group !== "none" && !(list.length === 1 && ["s:", "a:", "b:", "m:"].includes(list[0].key));
   let no = 0,
     imageCount = 0,
     bylines = 0;
