@@ -313,6 +313,24 @@ const server = http.createServer((req, res) => {
     assert.equal(await long.evaluate(() => document.activeElement.id), "tools");
     await jump.waitFor({ state: "hidden" });
     assert(await long.locator("#boardsDrawer > summary").isVisible());
+    // 도구 안쪽(묶음 제목이 화면 위로 지나간 곳)에서도, 맨 위에서 한 번에 건너뛰어 와도 버튼은 나오지 않는다.
+    await long.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await jump.waitFor({ state: "visible" });
+    await long.evaluate(() => {
+      document.getElementById("folioDrawer").open = true;
+    });
+    await long.waitForFunction(() => document.getElementById("folioList").children.length > 0);
+    await long.evaluate(() => document.getElementById("folioList").scrollIntoView({ block: "start", behavior: "instant" }));
+    await jump.waitFor({ state: "hidden" });
+    assert((await toolsTop()) < 0);
+    await long.evaluate(() => {
+      document.getElementById("folioDrawer").open = false;
+    });
+    await jump.click({ trial: true, timeout: 500 }).then(
+      () => assert.fail("the button must stay away inside the tools"),
+      () => {},
+    );
+    await long.evaluate(() => document.getElementById("tools").scrollIntoView({ block: "start", behavior: "instant" }));
     // 제목 단계는 건너뛰지 않는다(H1 → H2 → H3). 화면 낭독기가 제목으로 훑을 때 길을 잃지 않게.
     const levels = await long.evaluate(() =>
       [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")]

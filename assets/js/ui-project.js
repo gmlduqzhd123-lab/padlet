@@ -64,9 +64,20 @@ function placeToolsJump() {
   // 결과 화면이 숨겨져 있으면 상자의 크기가 0이다.
   $("toolsJump").hidden = !S.project || (!box.width && !box.height) || box.top < window.innerHeight;
 }
-// 묶음이 화면에 들어오거나 나갈 때(스크롤, 목록 길이 변화)마다 다시 정한다.
+// 묶음이 화면에 들어오거나 나갈 때(목록 길이 변화)와 화면을 움직일 때마다 다시 정한다.
+// 한 번에 멀리 건너뛰면 묶음 제목이 화면을 스치지 않으므로 스크롤도 함께 본다(그리기 한 번에 한 번만).
 if (typeof IntersectionObserver === "function") new IntersectionObserver(placeToolsJump).observe($("tools"));
-window.addEventListener("resize", placeToolsJump);
+let jumpQueued = false;
+function queueToolsJump() {
+  if (jumpQueued) return;
+  jumpQueued = true;
+  window.requestAnimationFrame(() => {
+    jumpQueued = false;
+    placeToolsJump();
+  });
+}
+window.addEventListener("scroll", queueToolsJump, { passive: true });
+window.addEventListener("resize", queueToolsJump);
 $("toolsJump").onclick = () => {
   $("tools").scrollIntoView({ block: "start" });
   $("tools").focus({ preventScroll: true });

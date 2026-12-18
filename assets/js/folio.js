@@ -253,12 +253,19 @@ export function folioWeight(model, sizeOf, withFiles) {
 // 학생별 파일 묶음: 경로 → 바이트.
 //   학생마다 폴더 하나에 글모음 HTML·TXT를 두고, withFiles이면 그 학생 글에 연결된(HTML에 담기지 않은) 원본 파일을 ‘첨부’에 넣는다.
 //   bytesOf(assetId) → Uint8Array 또는 null
-export function folioPackage(model, { dataOf = () => null, bytesOf = () => null, withFiles = true } = {}) {
+//   wordOf(student) → 그 학생의 워드 문서(.docx) 바이트 또는 null. 화면 쪽(ui-folio)이 미리 만들어 건넨다.
+export function folioPackage(model, { dataOf = () => null, bytesOf = () => null, wordOf = () => null, withFiles = true } = {}) {
   const files = new Map();
   const add = (path, bytes) => files.set(validPath(path), typeof bytes === "string" ? utf8(bytes) : bytes);
-  let copied = 0;
+  let copied = 0,
+    words = 0;
   for (const s of model.students) {
     const base = `${s.folder}/${safeName(s.label)}_글모음`;
+    const word = wordOf(s);
+    if (word) {
+      add(base + ".docx", word);
+      words++;
+    }
     add(base + ".html", folioHtml(model.title, s, dataOf));
     add(base + ".txt", "\uFEFF" + folioText(model.title, s));
     if (!withFiles) continue;
@@ -289,6 +296,9 @@ export function folioPackage(model, { dataOf = () => null, bytesOf = () => null,
         "· 폴더 하나가 학생 한 명(또는 누가 썼는지 알 수 없는 글 묶음)입니다.",
         "· ‘…_글모음.html’은 더블클릭하면 브라우저에서 열립니다. 그림은 그 파일 안에 들어 있어 파일 하나만 보내도 보입니다.",
         "· ‘…_글모음.txt’는 한글·워드에 붙여 넣을 수 있는 글자만 있는 파일입니다.",
+        words
+          ? "· ‘…_글모음.docx’는 MS 워드에서 바로 고쳐 쓸 수 있는 문서입니다. 다른 프로그램에서는 모양이 다르게 보이거나 열리지 않을 수 있으며, 그 부분은 앱이 확인하지 못했습니다."
+          : "",
         withFiles
           ? "· ‘첨부’ 폴더에는 그 학생의 글에 연결된 원본 파일 가운데 글모음에 그려 넣지 않은 것이 들어 있습니다. 올린 그대로이며 앱이 내용을 검사하지 않았으니, 모르는 형식의 파일은 열기 전에 확인하세요."
           : "· 원본 첨부 파일은 넣지 않았습니다. 글모음에는 파일 이름만 적혀 있습니다.",

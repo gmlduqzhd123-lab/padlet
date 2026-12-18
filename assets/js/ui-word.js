@@ -75,7 +75,8 @@ async function prepare(bytes) {
 }
 
 // 블록에 쓰인 그림을 모두 준비한다. 돌려주는 값: Map(파일 ID → 준비한 그림 또는 null)
-async function pictures(blocks, statusId) {
+// onPicture(끝난 수, 전체 수): 진행을 화면에 알릴 때 쓴다.
+async function pictures(blocks, onPicture) {
   const ids = blockImages(blocks);
   const out = new Map();
   if (!ids.length || typeof createImageBitmap !== "function") return out;
@@ -86,11 +87,28 @@ async function pictures(blocks, statusId) {
     out.set(id, f?.bytes?.length ? await prepare(f.bytes) : null);
     done++;
     if (done % 5 === 0 || done === ids.length) {
-      text(statusId, `워드 문서를 만드는 중입니다… (그림 ${done}/${ids.length})`);
+      onPicture?.(done, ids.length);
       await breathe();
     }
   }
   return out;
+}
+
+// 블록 묶음을 .docx 파일 하나(바이트)로 만든다. 학생별 ZIP(ui-folio)도 같은 것을 쓴다.
+// 돌려주는 값: { bytes, images(넣은 그림 수), dropped(열 수 없어 뺀 그림 이름) }
+export async function wordFile(blocks, options, onPicture) {
+  const ready = await pictures(blocks, onPicture);
+  const made = docxFiles(blocks, { ...options, pictureOf: (id) => ready.get(id) || null });
+  const weight = docxBytes(made.files);
+  if (weight > LIMITS.zip)
+    throw Error(
+      `워드 문서가 ${sizeLabel(LIMITS.zip)}를 넘어 만들 수 없습니다(어림 ${sizeLabel(weight)}). 그림 넣기를 끄거나 글의 체크를 줄여 나눠 만들어 주세요.`,
+    );
+  // 글자(XML)는 줄여 담고, 이미 줄어 있는 그림은 그대로 담는다. [Content_Types].xml을 맨 앞에 둔다.
+  const input = Object.create(null);
+  const paths = [...made.files.keys()].sort((a, b) => (b === "[Content_Types].xml") - (a === "[Content_Types].xml"));
+  for (const path of paths) input[path] = [made.files.get(path), { level: path.startsWith("word/media/") ? 0 : 6, mtime: ZIP_TIME }];
+  return { bytes: fflate.zipSync(input), images: made.images, dropped: made.dropped };
 }
 
 const STARTED = " 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.";
@@ -105,18 +123,8 @@ async function saveWord(statusId, make, after) {
     text(statusId, "워드 문서를 만드는 중입니다…");
     await breathe();
     const job = await make();
-    const ready = await pictures(job.blocks, statusId);
-    const made = docxFiles(job.blocks, { ...job.options, pictureOf: (id) => ready.get(id) || null });
-    const weight = docxBytes(made.files);
-    if (weight > LIMITS.zip)
-      throw Error(
-        `워드 문서가 ${sizeLabel(LIMITS.zip)}를 넘어 만들 수 없습니다(어림 ${sizeLabel(weight)}). 그림 넣기를 끄거나 글의 체크를 줄여 나눠 만들어 주세요.`,
-      );
-    // 글자(XML)는 줄여 담고, 이미 줄어 있는 그림은 그대로 담는다. [Content_Types].xml을 맨 앞에 둔다.
-    const input = Object.create(null);
-    const paths = [...made.files.keys()].sort((a, b) => (b === "[Content_Types].xml") - (a === "[Content_Types].xml"));
-    for (const path of paths) input[path] = [made.files.get(path), { level: path.startsWith("word/media/") ? 0 : 6, mtime: ZIP_TIME }];
-    download(fflate.zipSync(input), job.name, DOCX_MIME);
+    const made = await wordFile(job.blocks, job.options, (done, all) => text(statusId, `워드 문서를 만드는 중입니다… (그림 ${done}/${all})`));
+    download(made.bytes, job.name, DOCX_MIME);
     const lost = made.dropped.length;
     text(
       statusId,
@@ -162,6 +170,29 @@ $("bookDocx").onclick = () =>
     },
     refreshBook,
   );
+
+// 학생 한 명의 글모음 문서에 들어갈 것. 학생 목록의 ‘워드 받기’와 학생별 ZIP이 함께 쓴다.
+export function studentWord(model, s) {
+  return {
+    blocks: folioBlocks(model, [s], folioCount),
+    options: { title: [s.label, model.title].filter(Boolean).join(" · ") },
+    name: `${safeName(s.label)}_글모음.docx`,
+  };
+}
+
+// 학생 목록의 ‘워드 받기’: 그 학생의 글만 담은 문서 하나.
+export function saveStudentWord(no) {
+  return saveWord(
+    "folioStatus",
+    async () => {
+      const { model, refused } = await folioNow();
+      const s = model.students.find((x) => x.no === no);
+      if (!s) throw Error("받을 학생 묶음을 찾지 못했습니다. 목록을 다시 확인해 주세요.");
+      return { ...studentWord(model, s), what: `글 ${s.posts}편`, note: " 학생 이름과 글이 들어 있는 파일입니다." + refusedNote(refused) };
+    },
+    refreshFolio,
+  );
+}
 
 // 학생별 포트폴리오: 학생마다 새 쪽에서 시작하는 문서 하나.
 $("folioDocx").onclick = () =>

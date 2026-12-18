@@ -1,5 +1,5 @@
 // 학생별 포트폴리오 화면. 체크한 글을 학생별로 모아 학생마다 새 쪽에서 시작하는 인쇄 문서나
-// 학생별 파일 묶음(ZIP)·개별 HTML로 만든다. 계산과 파일 내용은 folio.js가 만든다.
+// 학생별 파일 묶음(ZIP)·개별 HTML·워드 문서로 만든다. 계산과 파일 내용은 folio.js가, 워드 문서는 ui-word.js·docx.js가 만든다.
 // 어디로 보내지 않는다. 인쇄·저장 여부는 브라우저에서 사용자가 정하며 앱은 인쇄 창을 열었다는 것과 다운로드 시작까지만 안다.
 import {
   FOLIO_DEFAULTS,
@@ -22,6 +22,7 @@ import { showOnlyPosts } from "./ui-list.js?v=2026.12.18-9";
 import { getSafeImageMime } from "./ui-detail.js?v=2026.12.18-9";
 import { rosterResult } from "./ui-roster.js?v=2026.12.18-9";
 import { clearCustomPrint, startCustomPrint, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-9";
+import { wordFile, studentWord, saveStudentWord } from "./ui-word.js?v=2026.12.18-9";
 
 // 이름은 그림인데 열어 보니 그림이 아니었던 파일(바이트 묶음으로 기억). 그림 대신 첨부 파일로 적는다.
 let notPictures = new WeakSet(),
@@ -184,6 +185,7 @@ export function refreshFolio() {
       actionButton("글 보기", s.label, () => showOnlyPosts(`‘${s.label}’의 글 ${ids.length}편만 보는 중`, ids)),
       actionButton("인쇄", s.label, () => printFolio(s.no)),
       actionButton("파일 받기", s.label, () => saveOne(s.no)),
+      actionButton("워드 받기", s.label, () => saveStudentWord(s.no)),
     );
     list.append(li);
   }
@@ -286,6 +288,8 @@ const baseName = () => {
   return custom ? safeName(custom) : "패들렛";
 };
 const STARTED = " 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요. 학생 이름과 글이 들어 있는 파일입니다.";
+const tooBig = (size) =>
+  `학생별 묶음이 ${sizeLabel(LIMITS.zip)}를 넘어 ZIP 하나로 만들 수 없습니다(어림 ${sizeLabel(size)}). ‘첨부 파일도 ZIP에 넣기’나 ‘연결된 그림 넣기’를 끄거나, 글의 체크를 줄여 나눠 받아 주세요.`;
 // 화면이 ‘처리 중’을 먼저 그리게 한 박자 쉰다.
 const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -320,22 +324,36 @@ $("folioZip").onclick = async () => {
     await breathe();
     const { settings, model, refused } = await folioNow();
     const weight = folioWeight(model, (id) => assetOf(id)?.bytes?.length || 0, settings.files);
-    if (weight > LIMITS.zip)
-      throw Error(
-        `학생별 묶음이 ${sizeLabel(LIMITS.zip)}를 넘어 ZIP 하나로 만들 수 없습니다(어림 ${sizeLabel(weight)}). ‘첨부 파일도 ZIP에 넣기’나 ‘연결된 그림 넣기’를 끄거나, 글의 체크를 줄여 나눠 받아 주세요.`,
-      );
+    if (weight > LIMITS.zip) throw Error(tooBig(weight));
+    // 학생마다 워드 문서도 하나씩 만든다(글모음 HTML과 같은 내용. 워드에서 바로 고쳐 쓸 수 있게).
+    const words = new Map();
+    let lost = 0;
+    for (const [i, s] of model.students.entries()) {
+      const job = studentWord(model, s);
+      const made = await wordFile(job.blocks, job.options);
+      words.set(s.no, made.bytes);
+      lost += made.dropped.length;
+      if ((i + 1) % 5 === 0) {
+        text("folioStatus", `학생별 파일을 만드는 중입니다… (워드 문서 ${i + 1}/${model.students.length})`);
+        await breathe();
+      }
+    }
     const { files, copied } = folioPackage(model, {
       dataOf,
       bytesOf: (id) => assetOf(id)?.bytes || null,
+      wordOf: (s) => words.get(s.no) || null,
       withFiles: settings.files,
     });
+    const total = [...files.values()].reduce((sum, bytes) => sum + bytes.length, 0);
+    if (total > LIMITS.zip) throw Error(tooBig(total));
     const name = `${baseName()}_학생별포트폴리오.zip`;
     download(makeZip(files), name, "application/zip");
     text(
       "folioStatus",
-      `✅ '${name}' 다운로드가 시작되었습니다. (학생 묶음 ${model.students.length}개, 글 ${model.posts}편, 그림 ${model.images}장, 원본 첨부 파일 ${copied}개)` +
+      `✅ '${name}' 다운로드가 시작되었습니다. (학생 묶음 ${model.students.length}개, 글 ${model.posts}편, 그림 ${model.images}장, 원본 첨부 파일 ${copied}개. 학생마다 글모음 HTML·TXT·워드 파일)` +
         STARTED +
-        refusedNote(refused),
+        refusedNote(refused) +
+        (lost ? ` 워드 문서에서는 그림 ${lost}장을 열 수 없어 뺐습니다.` : ""),
     );
   } catch (e) {
     text("folioStatus", friendly(e, "학생별 파일을 만들지 못했습니다. 다시 시도해 주세요."));
