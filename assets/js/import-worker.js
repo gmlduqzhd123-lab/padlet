@@ -1,7 +1,7 @@
 // Classic worker: vendor UMD bundles stay local; application adapters are ES modules.
 importScripts("../vendor/xlsx-0.20.3.min.js", "../vendor/fflate-0.8.2.js");
 let adapters;
-import("./local-import.js?v=2026.12.18-4")
+import("./local-import.js?v=2026.12.18-5")
   .then((module) => {
     adapters = module;
     self.postMessage({ ready: true });

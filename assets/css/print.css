@@ -1,5 +1,5 @@
 /* =========================================================
-   인쇄 · PDF 저장 전용 문서.
+   인쇄 · PDF 저장 전용 문서. 보통 인쇄 문서(.print-doc)와 문집(.print-doc.book-doc).
    ========================================================= */
 
 /* 인쇄 · PDF 저장 전용 문서 */
@@ -56,5 +56,186 @@
   .print-comments {
     margin-top: 6pt;
     font-size: 10pt;
+  }
+}
+
+/* 문집: 표지 → 머리말 → 차례 → 묶음(장) → 글. 쪽 번호는 쪽 여백 상자를 아는 브라우저에서만 찍힌다. */
+@page book {
+  margin: 20mm 18mm 22mm;
+
+  @bottom-center {
+    content: counter(page);
+    font-size: 9pt;
+    color: #444;
+  }
+}
+
+@page book-cover {
+  margin: 20mm 18mm;
+}
+
+@media print {
+  .print-doc.book-doc {
+    page: book;
+    font-size: 11.5pt;
+    line-height: 1.8;
+  }
+
+  .print-doc.book-doc.book-large {
+    font-size: 14pt;
+    line-height: 1.9;
+  }
+
+  .book-doc h1,
+  .book-doc h2,
+  .book-doc h3 {
+    color: #000;
+  }
+
+  .book-doc .book-cover {
+    page: book-cover;
+    break-after: page;
+    padding-top: 62mm;
+    text-align: center;
+  }
+
+  .book-doc .book-cover h1 {
+    margin: 0;
+    font-size: 30pt;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .book-doc .book-cover-sub {
+    margin: 0 0 10mm;
+    font-size: 15pt;
+  }
+
+  .book-doc .book-cover-foot {
+    margin-top: 70mm;
+    font-size: 13pt;
+  }
+
+  .book-doc .book-cover-foot p {
+    margin: 0 0 3mm;
+  }
+
+  .book-doc .book-preface,
+  .book-doc .book-toc {
+    break-after: page;
+  }
+
+  .book-doc .book-preface h2,
+  .book-doc .book-toc h2 {
+    margin: 0 0 10mm;
+    font-size: 18pt;
+    text-align: center;
+  }
+
+  .book-doc .book-toc ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .book-doc .book-toc li {
+    display: flex;
+    gap: 6pt;
+    padding: 2pt 0;
+    break-inside: avoid;
+  }
+
+  .book-doc .book-toc-chapter {
+    justify-content: space-between;
+    margin-top: 10pt;
+    padding-bottom: 3pt;
+    border-bottom: 1px solid #999;
+    font-weight: 700;
+    break-after: avoid;
+  }
+
+  .book-doc .book-toc-chapter:first-child {
+    margin-top: 0;
+  }
+
+  .book-doc .book-toc-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .book-doc .book-toc-no,
+  .book-doc .book-toc-by {
+    flex: 0 0 auto;
+    color: #444;
+  }
+
+  .book-doc .book-chapter-title {
+    margin: 0 0 8mm;
+    padding-bottom: 3mm;
+    border-bottom: 2px solid #000;
+    font-size: 18pt;
+    break-after: avoid;
+  }
+
+  .book-doc .book-piece {
+    margin: 0 0 12mm;
+    padding: 0;
+    border: 0;
+  }
+
+  .book-doc .book-piece h3 {
+    margin: 0 0 2mm;
+    font-size: 1.25em;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    break-after: avoid;
+  }
+
+  .book-doc .book-piece-no {
+    color: #444;
+    font-weight: 500;
+  }
+
+  .book-doc .book-byline {
+    margin: 0 0 4mm;
+    font-size: 0.9em;
+    color: #333;
+    text-align: right;
+    break-after: avoid;
+  }
+
+  .book-doc .book-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .book-doc .book-figure {
+    margin: 5mm 0 0;
+    text-align: center;
+    break-inside: avoid;
+  }
+
+  .book-doc .book-figure img {
+    max-width: 100%;
+    max-height: 115mm;
+  }
+
+  .book-doc .book-comments {
+    margin-top: 4mm;
+    padding-top: 3mm;
+    border-top: 1px dotted #999;
+    font-size: 0.88em;
+  }
+
+  /* 쪽 나눔: 묶음마다, 또는 글마다 새 쪽에서 시작한다. 묶음의 첫 글은 묶음 제목과 같은 쪽에 둔다. */
+  .book-doc.book-break-chapter .book-chapter + .book-chapter,
+  .book-doc.book-break-post .book-chapter + .book-chapter,
+  .book-doc.book-break-post .book-piece + .book-piece {
+    break-before: page;
+  }
+
+  .book-doc.book-break-post .book-piece {
+    margin-bottom: 0;
   }
 }

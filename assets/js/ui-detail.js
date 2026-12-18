@@ -1,7 +1,7 @@
 // 글 한 건의 상세: 정리본·원문 보기, 정리본 고치기, 첨부 미리보기와 수동 연결.
-import { safeUrl, utf8, organize } from "./security.js?v=2026.12.18-4";
-import { LIMITS } from "./config.js?v=2026.12.18-4";
-import { S } from "./ui-state.js?v=2026.12.18-4";
+import { safeUrl, utf8, organize } from "./security.js?v=2026.12.18-5";
+import { LIMITS } from "./config.js?v=2026.12.18-5";
+import { S } from "./ui-state.js?v=2026.12.18-5";
 import {
   $,
   text,
@@ -9,10 +9,10 @@ import {
   narrowLayout,
   formatBytes,
   copyTextWithFeedback,
-} from "./ui-dom.js?v=2026.12.18-4";
-import { formatPostOrganized } from "./ui-view.js?v=2026.12.18-4";
-import { render } from "./ui-list.js?v=2026.12.18-4";
-import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-4";
+} from "./ui-dom.js?v=2026.12.18-5";
+import { formatPostOrganized } from "./ui-view.js?v=2026.12.18-5";
+import { render } from "./ui-list.js?v=2026.12.18-5";
+import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-5";
 
 let detailViewMode = "organized";
 // 상세에 띄운 첨부 이미지의 임시 주소. 다시 그릴 때마다 풀어 준다.
@@ -56,7 +56,8 @@ export function closeDetail(restoreFocus) {
       ?.focus();
 }
 
-function getSafeImageMime(pathStr) {
+// 앱이 그려도 되는 그림 형식. SVG·HTML은 실행될 수 있어 그리지 않는다.
+export function getSafeImageMime(pathStr) {
   const lower = String(pathStr || "").toLowerCase();
   if (lower.endsWith(".png")) return "image/png";
   if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
