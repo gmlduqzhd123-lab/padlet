@@ -2,8 +2,8 @@
 // 화면(DOM)에 의존하지 않는 계산만 둔다. 이미 있는 글의 ID·선택·고친 내용은 건드리지 않고 뒤에 이어 붙인다.
 // 보드가 둘 이상이면 섹션 이름 앞에 보드 이름을 붙여(“보드 › 섹션”) 어느 보드의 글인지 어디서나 보이게 한다.
 // 보드가 하나뿐인 자료에는 아무것도 더하지 않는다(project.boards가 없다).
-import { LIMITS } from "./config.js?v=2026.12.18-8";
-import { utf8, sizeLabel } from "./security.js?v=2026.12.18-8";
+import { LIMITS } from "./config.js?v=2026.12.18-9";
+import { utf8, sizeLabel } from "./security.js?v=2026.12.18-9";
 
 export const BOARD_LIMIT = 20;
 export const BOARD_TITLE_LIMIT = 60;

@@ -10,21 +10,21 @@
 //   ui-boards  여러 보드 합치기(파일 여러 개를 한 자료로). 계산은 boards.js
 //   ui-word    워드 문서(.docx)로 저장(글모음·문집·포트폴리오). 문서 만들기는 docx.js
 //   ui-print   문집·포트폴리오가 함께 쓰는 인쇄 문서 절차
-import { initRewritePrep } from "./rewrite-ui.js?v=2026.12.18-8";
-import { S } from "./ui-state.js?v=2026.12.18-8";
-import { $ } from "./ui-dom.js?v=2026.12.18-8";
-import "./ui-project.js?v=2026.12.18-8";
-import "./ui-import.js?v=2026.12.18-8";
-import "./ui-sample.js?v=2026.12.18-8";
-import "./ui-list.js?v=2026.12.18-8";
-import "./ui-detail.js?v=2026.12.18-8";
-import "./ui-docs.js?v=2026.12.18-8";
-import "./ui-save.js?v=2026.12.18-8";
-import "./ui-roster.js?v=2026.12.18-8";
-import "./ui-book.js?v=2026.12.18-8";
-import "./ui-folio.js?v=2026.12.18-8";
-import "./ui-boards.js?v=2026.12.18-8";
-import "./ui-word.js?v=2026.12.18-8";
+import { initRewritePrep } from "./rewrite-ui.js?v=2026.12.18-9";
+import { S } from "./ui-state.js?v=2026.12.18-9";
+import { $ } from "./ui-dom.js?v=2026.12.18-9";
+import "./ui-project.js?v=2026.12.18-9";
+import "./ui-import.js?v=2026.12.18-9";
+import "./ui-sample.js?v=2026.12.18-9";
+import "./ui-list.js?v=2026.12.18-9";
+import "./ui-detail.js?v=2026.12.18-9";
+import "./ui-docs.js?v=2026.12.18-9";
+import "./ui-save.js?v=2026.12.18-9";
+import "./ui-roster.js?v=2026.12.18-9";
+import "./ui-book.js?v=2026.12.18-9";
+import "./ui-folio.js?v=2026.12.18-9";
+import "./ui-boards.js?v=2026.12.18-9";
+import "./ui-word.js?v=2026.12.18-9";
 
 initRewritePrep({
   getProject: () => S.project,

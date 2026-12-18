@@ -1,7 +1,7 @@
 // 문집: 체크한 글을 표지·머리말·차례·묶음(장)으로 엮는 인쇄용 문서의 뼈대를 만든다.
 // 화면(DOM)에 의존하지 않는 계산만 둔다. 게시물 자료는 읽기만 하고 고치지 않는다.
 // 없는 정보(작성자·작성일)는 지어내지 않고 그 줄을 뺀다.
-import { monthOf, monthLabel, NO_MONTH } from "./boards.js?v=2026.12.18-8";
+import { monthOf, monthLabel, NO_MONTH } from "./boards.js?v=2026.12.18-9";
 
 export const BOOK_LIMITS = { title: 60, line: 60, preface: 2000 };
 // 묶는 기준: 섹션(모둠) · 글쓴이 · 보드(여러 보드를 합친 자료) · 달(작성일) · 묶지 않기.

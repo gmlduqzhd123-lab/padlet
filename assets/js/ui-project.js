@@ -1,16 +1,16 @@
 // 작업 한 건의 시작과 끝: 결과 화면으로 넘어가기, 처음으로 되돌리기, 처리 중 잠금.
-import { resetRewritePrep, refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-8";
-import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-8";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-8";
-import { render } from "./ui-list.js?v=2026.12.18-8";
-import { closeDetail, clearDetailBlobs } from "./ui-detail.js?v=2026.12.18-8";
-import { forgetDocs } from "./ui-docs.js?v=2026.12.18-8";
-import { clearSplit } from "./ui-save.js?v=2026.12.18-8";
-import { cancelAutoImport } from "./ui-import.js?v=2026.12.18-8";
-import { resetRoster } from "./ui-roster.js?v=2026.12.18-8";
-import { resetBook } from "./ui-book.js?v=2026.12.18-8";
-import { resetFolio } from "./ui-folio.js?v=2026.12.18-8";
-import { resetBoards } from "./ui-boards.js?v=2026.12.18-8";
+import { resetRewritePrep, refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-9";
+import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-9";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-9";
+import { render } from "./ui-list.js?v=2026.12.18-9";
+import { closeDetail, clearDetailBlobs } from "./ui-detail.js?v=2026.12.18-9";
+import { forgetDocs } from "./ui-docs.js?v=2026.12.18-9";
+import { clearSplit } from "./ui-save.js?v=2026.12.18-9";
+import { cancelAutoImport } from "./ui-import.js?v=2026.12.18-9";
+import { resetRoster } from "./ui-roster.js?v=2026.12.18-9";
+import { resetBook } from "./ui-book.js?v=2026.12.18-9";
+import { resetFolio } from "./ui-folio.js?v=2026.12.18-9";
+import { resetBoards } from "./ui-boards.js?v=2026.12.18-9";
 
 // 열 연결·인코딩 설정 묶음은 시작 화면의 접이식 메뉴에 있다가, 결과 화면에서는 대화상자로 옮겨 다시 쓴다.
 export function placeImportControls(inDialog) {
@@ -29,6 +29,7 @@ function showResultView() {
   $("skipLink").href = "#materials";
   text("skipLink", "게시물 목록으로 건너뛰기");
   window.scrollTo({ top: 0, behavior: "smooth" });
+  placeToolsJump();
 }
 
 export function installProject(next, nextAssets = [], sampleFlag = false) {
@@ -55,6 +56,25 @@ export function installProject(next, nextAssets = [], sampleFlag = false) {
   showResultView();
   render();
 }
+
+// ‘수업 도구’ 바로 가기. 글이 많으면 보드 합치기·제출 현황·문집·포트폴리오 메뉴가 목록 한참 아래에 있다(휴대폰에서는 화면 수십 장).
+// 그 묶음이 화면 아래쪽에 있어 보이지 않는 동안에만 버튼을 띄운다.
+function placeToolsJump() {
+  const box = $("tools").getBoundingClientRect();
+  // 결과 화면이 숨겨져 있으면 상자의 크기가 0이다.
+  $("toolsJump").hidden = !S.project || (!box.width && !box.height) || box.top < window.innerHeight;
+}
+// 묶음이 화면에 들어오거나 나갈 때(스크롤, 목록 길이 변화)마다 다시 정한다.
+if (typeof IntersectionObserver === "function") new IntersectionObserver(placeToolsJump).observe($("tools"));
+window.addEventListener("resize", placeToolsJump);
+$("toolsJump").onclick = () => {
+  $("tools").scrollIntoView({ block: "start" });
+  $("tools").focus({ preventScroll: true });
+};
+$("toolsBack").onclick = () => {
+  $("materials").scrollIntoView({ block: "start" });
+  $("materialsTitle").focus({ preventScroll: true });
+};
 
 // 섹션 고르기 목록을 지금 자료의 섹션으로 다시 채운다. 고른 섹션이 그대로 있으면 유지한다.
 export function fillSectionFilter(keep = false) {
@@ -155,6 +175,7 @@ export function resetProject() {
   $("search").value = "";
   $("typeFilter").value = "";
   window.scrollTo({ top: 0, behavior: "smooth" });
+  placeToolsJump();
 }
 
 if ($("resetProjectBtn")) $("resetProjectBtn").onclick = resetProject;

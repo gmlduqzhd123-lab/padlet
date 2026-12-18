@@ -1,18 +1,18 @@
 // 워드 문서(.docx)로 저장: 글모음 · 문집 · 학생별 포트폴리오. 문서의 뼈대와 XML은 docx.js가 만든다.
 // 여기서는 그림을 문서에 넣을 수 있게 다시 그리고, 파일들을 ZIP으로 묶어(.docx가 곧 ZIP이다) 내려받게 한다.
 // 어디로도 보내지 않고 브라우저에 남기지도 않는다. 다운로드가 시작된 것까지만 확인한다.
-import { DOCX_MIME, plainBlocks, bookBlocks, folioBlocks, blockImages, docxFiles, docxBytes } from "./docx.js?v=2026.12.18-8";
-import { bookOutline } from "./book.js?v=2026.12.18-8";
-import { folioCount } from "./folio.js?v=2026.12.18-8";
-import { LIMITS } from "./config.js?v=2026.12.18-8";
-import { friendly, safeName, sizeLabel } from "./security.js?v=2026.12.18-8";
-import { S } from "./ui-state.js?v=2026.12.18-8";
-import { $, text, download } from "./ui-dom.js?v=2026.12.18-8";
-import { getExportBaseName, checkSave } from "./ui-view.js?v=2026.12.18-8";
-import { setBusy } from "./ui-project.js?v=2026.12.18-8";
-import { printModel } from "./ui-save.js?v=2026.12.18-8";
-import { bookNow, refreshBook } from "./ui-book.js?v=2026.12.18-8";
-import { folioNow, refusedNote, refreshFolio } from "./ui-folio.js?v=2026.12.18-8";
+import { DOCX_MIME, plainBlocks, bookBlocks, folioBlocks, blockImages, docxFiles, docxBytes } from "./docx.js?v=2026.12.18-9";
+import { bookOutline } from "./book.js?v=2026.12.18-9";
+import { folioCount } from "./folio.js?v=2026.12.18-9";
+import { LIMITS } from "./config.js?v=2026.12.18-9";
+import { friendly, safeName, sizeLabel } from "./security.js?v=2026.12.18-9";
+import { S } from "./ui-state.js?v=2026.12.18-9";
+import { $, text, download } from "./ui-dom.js?v=2026.12.18-9";
+import { getExportBaseName, checkSave } from "./ui-view.js?v=2026.12.18-9";
+import { setBusy } from "./ui-project.js?v=2026.12.18-9";
+import { printModel } from "./ui-save.js?v=2026.12.18-9";
+import { bookNow, refreshBook } from "./ui-book.js?v=2026.12.18-9";
+import { folioNow, refusedNote, refreshFolio } from "./ui-folio.js?v=2026.12.18-9";
 
 // 문서에 넣는 그림의 긴 변 한도(픽셀). A4 폭에 넣었을 때 인쇄해도 흐리지 않을 만큼만 남긴다.
 const LONG_SIDE = 1600;

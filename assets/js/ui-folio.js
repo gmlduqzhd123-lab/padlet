@@ -10,18 +10,18 @@ import {
   folioHtml,
   folioWeight,
   folioPackage,
-} from "./folio.js?v=2026.12.18-8";
-import { LIMITS } from "./config.js?v=2026.12.18-8";
-import { friendly, safeName, sizeLabel, utf8 } from "./security.js?v=2026.12.18-8";
-import { makeZip } from "./export.js?v=2026.12.18-8";
-import { S } from "./ui-state.js?v=2026.12.18-8";
-import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-8";
-import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-8";
-import { setBusy } from "./ui-project.js?v=2026.12.18-8";
-import { showOnlyPosts } from "./ui-list.js?v=2026.12.18-8";
-import { getSafeImageMime } from "./ui-detail.js?v=2026.12.18-8";
-import { rosterResult } from "./ui-roster.js?v=2026.12.18-8";
-import { clearCustomPrint, startCustomPrint, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-8";
+} from "./folio.js?v=2026.12.18-9";
+import { LIMITS } from "./config.js?v=2026.12.18-9";
+import { friendly, safeName, sizeLabel, utf8 } from "./security.js?v=2026.12.18-9";
+import { makeZip } from "./export.js?v=2026.12.18-9";
+import { S } from "./ui-state.js?v=2026.12.18-9";
+import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-9";
+import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-9";
+import { setBusy } from "./ui-project.js?v=2026.12.18-9";
+import { showOnlyPosts } from "./ui-list.js?v=2026.12.18-9";
+import { getSafeImageMime } from "./ui-detail.js?v=2026.12.18-9";
+import { rosterResult } from "./ui-roster.js?v=2026.12.18-9";
+import { clearCustomPrint, startCustomPrint, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-9";
 
 // 이름은 그림인데 열어 보니 그림이 아니었던 파일(바이트 묶음으로 기억). 그림 대신 첨부 파일로 적는다.
 let notPictures = new WeakSet(),

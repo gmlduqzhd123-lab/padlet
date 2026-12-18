@@ -1,7 +1,7 @@
 // 여러 보드 합치기 화면. 계산은 boards.js에 맡기고 여기서는 파일을 차례로 읽어 잇는 일과 서랍 화면만 다룬다.
 // 파일은 이 브라우저 안에서만 읽는다. 합치지 못한 파일은 이유와 함께 화면에 남겨 말없이 빠지지 않게 한다.
-import { localTask } from "./worker-client.js?v=2026.12.18-8";
-import { normalize, pickSheet, boardNotes } from "./local-import.js?v=2026.12.18-8";
+import { localTask } from "./worker-client.js?v=2026.12.18-9";
+import { normalize, pickSheet, boardNotes } from "./local-import.js?v=2026.12.18-9";
 import {
   BOARD_LIMIT,
   BOARD_TITLE_LIMIT,
@@ -13,12 +13,12 @@ import {
   monthLabel,
   renameBoard,
   toBoards,
-} from "./boards.js?v=2026.12.18-8";
-import { friendly } from "./security.js?v=2026.12.18-8";
-import { S } from "./ui-state.js?v=2026.12.18-8";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-8";
-import { installProject, setBusy, fillSectionFilter } from "./ui-project.js?v=2026.12.18-8";
-import { render, showOnlyPosts } from "./ui-list.js?v=2026.12.18-8";
+} from "./boards.js?v=2026.12.18-9";
+import { friendly } from "./security.js?v=2026.12.18-9";
+import { S } from "./ui-state.js?v=2026.12.18-9";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-9";
+import { installProject, setBusy, fillSectionFilter } from "./ui-project.js?v=2026.12.18-9";
+import { render, showOnlyPosts } from "./ui-list.js?v=2026.12.18-9";
 
 const READ_FAIL = "파일을 읽지 못했습니다. 파일이 손상되지 않았는지 확인해 주세요.";
 const JSON_SKIP =
