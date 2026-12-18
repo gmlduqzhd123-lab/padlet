@@ -1,4 +1,4 @@
-import { LIMITS } from "./config.js?v=2026.12.18-5";
+import { LIMITS } from "./config.js?v=2026.12.18-6";
 import {
   validPath,
   plainText,
@@ -7,7 +7,7 @@ import {
   utf8,
   sizeLabel,
   friendly,
-} from "./security.js?v=2026.12.18-5";
+} from "./security.js?v=2026.12.18-6";
 // Worker가 화면으로 돌려보낼 오류 문구. 영어 오류는 쉬운 안내로 감싼다.
 export const describeError = (error) =>
   friendly(
@@ -24,6 +24,14 @@ const WORK_NEWER =
 const SORTS = ["", "section", "author", "date", "title"];
 const LINK_STATES = ["exact", "user_confirmed", "user_unlinked", "ambiguous", "unmatched"];
 // 문집 설정(2026.12.18-5부터). 없으면 null. 글자는 길이를, 고르는 값은 목록을 확인하고 새 객체로 옮긴다.
+// 학생별 포트폴리오 설정. 없으면(이전 파일) null, 모양이 틀리면 깨진 파일로 본다.
+function readFolio(f) {
+  if (f === null || f === undefined) return null;
+  if (typeof f !== "object" || Array.isArray(f)) throw Error(WORK_BROKEN);
+  if (f.title !== null && f.title !== undefined && (typeof f.title !== "string" || f.title.length > 200))
+    throw Error(WORK_BROKEN);
+  return { title: f.title || "", images: f.images !== false, files: f.files !== false };
+}
 function readBook(b) {
   if (b === null || b === undefined) return null;
   if (typeof b !== "object" || Array.isArray(b)) throw Error(WORK_BROKEN);
@@ -118,6 +126,7 @@ function readWork(j) {
     }),
     assets: (j.assets || []).slice(0, LIMITS.entries).map(asset).filter(Boolean),
     book: readBook(j.book),
+    folio: readFolio(j.folio),
   };
 }
 

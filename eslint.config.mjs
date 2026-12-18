@@ -4,10 +4,10 @@
 const names = (list) => Object.fromEntries(list.map((n) => [n, "readonly"]));
 const shared = [
   "URL", "Blob", "Request", "TextDecoder", "TextEncoder", "AbortController", "crypto",
-  "fetch", "caches", "setTimeout", "clearTimeout", "atob", "navigator", "location", "self",
+  "fetch", "caches", "setTimeout", "clearTimeout", "atob", "btoa", "navigator", "location", "self",
 ];
 const page = [
-  "document", "window", "matchMedia", "isSecureContext", "DataTransfer", "DOMParser", "Event", "Worker",
+  "document", "window", "matchMedia", "createImageBitmap", "isSecureContext", "DataTransfer", "DOMParser", "Event", "Worker",
 ];
 // 엑셀·압축 라이브러리는 Worker가 importScripts로 올린 전역이다(assets/vendor).
 const vendor = ["XLSX", "fflate"];

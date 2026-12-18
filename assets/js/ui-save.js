@@ -8,20 +8,21 @@ import {
   splitPlan,
   makePartZip,
   workFile,
-} from "./export.js?v=2026.12.18-5";
-import { safeName, friendly, sizeLabel } from "./security.js?v=2026.12.18-5";
-import { LIMITS } from "./config.js?v=2026.12.18-5";
-import { S } from "./ui-state.js?v=2026.12.18-5";
-import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-5";
+} from "./export.js?v=2026.12.18-6";
+import { safeName, friendly, sizeLabel } from "./security.js?v=2026.12.18-6";
+import { LIMITS } from "./config.js?v=2026.12.18-6";
+import { S } from "./ui-state.js?v=2026.12.18-6";
+import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-6";
 import {
   orderedPosts,
   options,
   shownAuthor,
   getExportBaseName,
   checkSave,
-} from "./ui-view.js?v=2026.12.18-5";
-import { setBusy } from "./ui-project.js?v=2026.12.18-5";
-import { bookState } from "./ui-book.js?v=2026.12.18-5";
+} from "./ui-view.js?v=2026.12.18-6";
+import { setBusy } from "./ui-project.js?v=2026.12.18-6";
+import { bookState } from "./ui-book.js?v=2026.12.18-6";
+import { folioState } from "./ui-folio.js?v=2026.12.18-6";
 
 const SAVE_FAIL =
   "저장하지 못했습니다. 화면의 자료는 그대로이니 다시 시도해 주세요. 계속되면 다른 저장 방법을 써 보세요.";
@@ -93,12 +94,12 @@ $("printDocBtn").onclick = () => {
   }
 };
 // 브라우저 메뉴(Ctrl+P)로 인쇄해도 같은 문서가 나오게 한다.
-// 문집 인쇄(ui-book)가 문서를 만들어 둔 경우에는 그 문서를 그대로 둔다.
+// 문집·포트폴리오(ui-print)가 문서를 만들어 둔 경우에는 그 문서를 그대로 둔다.
 window.addEventListener("beforeprint", () => {
-  if (S.printMode !== "book") buildPrintDoc();
+  if (!S.printMode) buildPrintDoc();
 });
 window.addEventListener("afterprint", () => {
-  if (S.printMode !== "book") $("printDoc").replaceChildren();
+  if (!S.printMode) $("printDoc").replaceChildren();
 });
 
 // 나눠 받기 화면을 지운다. changed가 참이면 선택·옵션이 바뀌어 지웠다는 것을 알린다.
@@ -214,6 +215,7 @@ $("saveWork").onclick = () => {
           anonymize: $("anonymizeAuthors").checked,
           sort: $("sortOrder").value,
           book: bookState(),
+          folio: folioState(),
           pendingAssets: S.workAssets,
         },
         S.workHints,

@@ -7,12 +7,12 @@ import {
   rosterText,
   statusLabel,
   kindNote,
-} from "./roster.js?v=2026.12.18-5";
-import { csv, safeName, utf8 } from "./security.js?v=2026.12.18-5";
-import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-5";
-import { $, text, node, copyTextWithFeedback, download } from "./ui-dom.js?v=2026.12.18-5";
-import { renderViewOnly } from "./ui-list.js?v=2026.12.18-5";
-import { discardEditOk } from "./ui-detail.js?v=2026.12.18-5";
+} from "./roster.js?v=2026.12.18-6";
+import { csv, safeName, utf8 } from "./security.js?v=2026.12.18-6";
+import { S } from "./ui-state.js?v=2026.12.18-6";
+import { $, text, node, copyTextWithFeedback, download } from "./ui-dom.js?v=2026.12.18-6";
+import { renderViewOnly, showOnlyPosts } from "./ui-list.js?v=2026.12.18-6";
+import { refreshFolio } from "./ui-folio.js?v=2026.12.18-6";
 
 // ‘명단과 대조하기’를 누른 뒤에만 값이 있다.
 let roster = null,
@@ -24,18 +24,25 @@ const AUTO = "__auto__",
 // 표기 확인 목록은 여기까지만 그린다(작성자 표기가 아주 많은 보드에서 화면이 길어지지 않게).
 const REVIEW_LIMIT = 100;
 
-function compute() {
+// quiet: 목록 모듈이 전체를 다시 그리는 중이면 포트폴리오는 그쪽에서 이어서 다시 그리므로 여기서는 알리지 않는다.
+function compute(quiet = false) {
   if (!roster || !S.project) return;
   result = matchRoster(S.project.posts, roster.students, {
     useTitle: $("rosterUseTitle").checked,
     manual,
   });
   draw();
+  if (!quiet) refreshFolio();
 }
 
 // 자료가 바뀌면(열 연결 다시 적용, 고친 글 등) 목록 모듈이 부른다. 명단을 넣은 적이 없으면 아무것도 하지 않는다.
 export function refreshRoster() {
-  if (roster) compute();
+  if (roster) compute(true);
+}
+
+// 지금의 대조 결과. ‘명단과 대조하기’를 누르기 전이면 null이다. 포트폴리오가 ‘명단대로’ 모을 때 읽는다.
+export function rosterResult() {
+  return result;
 }
 
 // 처음으로 돌아갈 때: 명단·결과·직접 정한 연결을 모두 지운다.
@@ -51,27 +58,12 @@ export function resetRoster() {
   text("rosterBrief", "");
 }
 
-// 목록에 이 글들만 보이게 한다. 다른 검색·필터는 풀어서 빠지는 글이 없게 한다.
-function showPosts(label, ids) {
-  if (!ids.length || S.busy) return;
-  S.onlyPosts = { label, ids: new Set(ids) };
-  $("search").value = "";
-  $("sectionFilter").value = "";
-  $("typeFilter").value = "";
-  S.quickFilter = "all";
-  S.listLimit = LIST_PAGE;
-  if (!ids.includes(S.active) && discardEditOk()) S.active = ids[0];
-  renderViewOnly();
-  $("materials").scrollIntoView({ block: "start" });
-  $("onlyPostsClear").focus({ preventScroll: true });
-}
-
 function viewButton(label, ids, name) {
   const b = node("button", "글 보기");
   b.type = "button";
   b.className = "link-btn roster-view";
   b.setAttribute("aria-label", `${name}의 글 ${ids.length}편 보기`);
-  b.onclick = () => showPosts(label, ids);
+  b.onclick = () => showOnlyPosts(label, ids);
   return b;
 }
 
@@ -216,6 +208,7 @@ $("rosterCheck").onclick = () => {
     $("rosterResult").hidden = true;
     text("rosterBrief", "");
     text("rosterStatus", "명단에서 이름을 찾지 못했습니다. 한 줄에 한 명씩, 또는 쉼표로 구분해 적어 주세요.");
+    refreshFolio();
     return;
   }
   roster = parsed;
@@ -235,6 +228,7 @@ $("rosterClear").onclick = () => {
   $("rosterDrawer").open = true;
   S.onlyPosts = null;
   if (hadFilter && S.project) renderViewOnly();
+  refreshFolio();
   $("rosterNames").focus();
 };
 $("rosterCopy").onclick = () => {

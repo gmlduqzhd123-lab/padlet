@@ -1,22 +1,17 @@
 // 문집 만들기 화면. 체크한 글을 표지·머리말·차례·묶음으로 엮어 인쇄 창을 연다. 뼈대 계산은 book.js가 한다.
 // 파일을 만들거나 어디로 보내지 않는다. 인쇄·PDF 저장 여부는 브라우저 인쇄 창에서 사용자가 정한다.
-import { BOOK_DEFAULTS, cleanBook, bookModel, bookOutline } from "./book.js?v=2026.12.18-5";
-import { friendly } from "./security.js?v=2026.12.18-5";
-import { S } from "./ui-state.js?v=2026.12.18-5";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-5";
-import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-5";
-import { setBusy } from "./ui-project.js?v=2026.12.18-5";
-import { getSafeImageMime } from "./ui-detail.js?v=2026.12.18-5";
+import { BOOK_DEFAULTS, cleanBook, bookModel, bookOutline } from "./book.js?v=2026.12.18-6";
+import { friendly } from "./security.js?v=2026.12.18-6";
+import { S } from "./ui-state.js?v=2026.12.18-6";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-6";
+import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-6";
+import { setBusy } from "./ui-project.js?v=2026.12.18-6";
+import { clearCustomPrint, startCustomPrint, linkedImages, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-6";
 
 const FIELDS = ["bookTitle", "bookSubtitle", "bookEditor", "bookDate", "bookPreface"];
 const CHOICES = ["bookGroup", "bookBreak", "bookToc", "bookImages", "bookLarge"];
 // 화면의 차례 미리 보기는 여기까지만 그린다(글이 아주 많은 보드에서 화면이 길어지지 않게). 인쇄에는 모두 들어간다.
 const OUTLINE_LIMIT = 200;
-// 그림이 그려질 준비가 될 때까지 기다리는 한도.
-const IMAGE_WAIT = 8000;
-// 인쇄 문서에 넣은 그림의 임시 주소. 인쇄가 끝나면 풀어 준다.
-let bookUrls = [];
-
 // 지금 화면에 적힌 문집 설정. 이어하기 파일에 넣을 때도 쓴다.
 export function bookState() {
   return cleanBook({
@@ -51,42 +46,13 @@ export function applyBook(saved) {
 
 // 처음으로 돌아갈 때: 적어 둔 표지·머리말과 설정을 지운다.
 export function resetBook() {
-  clearPrinted();
+  if (S.printMode === "book") clearCustomPrint();
   applyBook(null);
   $("bookDrawer").open = false;
   text("bookStatus", "");
   text("bookBrief", "");
   text("bookSummary", "");
   $("bookOutline").replaceChildren();
-}
-
-function clearPrinted() {
-  for (const u of bookUrls) {
-    try {
-      URL.revokeObjectURL(u);
-    } catch {}
-  }
-  bookUrls = [];
-  if (S.printMode === "book") {
-    S.printMode = null;
-    $("printDoc").replaceChildren();
-    $("printDoc").className = "print-doc";
-  }
-}
-
-// 글에 연결된 첨부 가운데 실을 수 있는 그림(PNG·JPG·GIF·WEBP). SVG·HTML 등은 싣지 않는다.
-function linkedImages() {
-  const byId = new Map(S.assets.map((f) => [f.id, f]));
-  const images = new Map();
-  for (const a of S.project.attachments) {
-    const f = a.assetId ? byId.get(a.assetId) : null;
-    if (!f || !f.bytes?.length || !getSafeImageMime(f.path || f.name)) continue;
-    for (const id of a.postIds) {
-      if (!images.has(id)) images.set(id, []);
-      if (!images.get(id).some((x) => x.assetId === f.id)) images.get(id).push({ assetId: f.id, name: f.name || a.reference });
-    }
-  }
-  return images;
 }
 
 function currentModel() {
@@ -157,12 +123,8 @@ function outlineItem(line) {
 
 // 인쇄 전용 문서를 만든다. 글자는 모두 textContent로 넣는다(원문은 믿지 않는 자료다).
 function buildBook() {
-  clearPrinted();
   const { settings, model } = currentModel();
-  const doc = $("printDoc");
-  doc.replaceChildren();
-  doc.className = `print-doc book-doc book-break-${settings.breaks}` + (settings.large ? " book-large" : "");
-  S.printMode = "book";
+  const doc = startCustomPrint("book", `book-doc book-break-${settings.breaks}` + (settings.large ? " book-large" : ""));
 
   const cover = node("section");
   cover.className = "book-cover";
@@ -193,7 +155,6 @@ function buildBook() {
     doc.append(toc);
   }
 
-  const byId = new Map(S.assets.map((f) => [f.id, f]));
   const pictures = [];
   for (const c of model.chapters) {
     const chapter = node("section");
@@ -223,17 +184,9 @@ function buildBook() {
         piece.append(body);
       }
       for (const pic of p.images) {
-        const f = byId.get(pic.assetId);
-        const url = URL.createObjectURL(new Blob([f.bytes], { type: getSafeImageMime(f.path || f.name) }));
-        bookUrls.push(url);
-        const figure = node("figure");
-        figure.className = "book-figure";
-        const img = node("img");
-        img.alt = pic.name;
-        img.src = url;
-        figure.append(img);
-        piece.append(figure);
-        pictures.push({ img, figure });
+        const made = pictureFigure(pic.assetId, pic.name, "book-figure");
+        piece.append(made.figure);
+        pictures.push(made);
       }
       if (p.comments) {
         const comments = node("div", "댓글\n" + p.comments);
@@ -247,28 +200,13 @@ function buildBook() {
   return { model, pictures };
 }
 
-// 그림이 다 그려질 준비가 된 뒤에 인쇄 창을 연다. 열 수 없는 그림은 빼고 몇 장인지 알린다.
-async function settle(pictures) {
-  let dropped = 0;
-  const wait = Promise.all(
-    pictures.map(({ img, figure }) =>
-      img.decode().catch(() => {
-        figure.remove();
-        dropped++;
-      }),
-    ),
-  );
-  await Promise.race([wait, new Promise((resolve) => setTimeout(resolve, IMAGE_WAIT))]);
-  return dropped;
-}
-
 $("bookPrint").onclick = async () => {
   if (S.busy) return;
   setBusy(true);
   try {
     checkSave();
     const { model, pictures } = buildBook();
-    const dropped = await settle(pictures);
+    const dropped = await settlePictures(pictures);
     text(
       "bookStatus",
       `🖨️ 글 ${model.pieces}편으로 엮은 문집의 인쇄 창을 열었습니다. PDF로 남기려면 인쇄 창의 대상(프린터)에서 ‘PDF로 저장’을 고르세요. 실제 인쇄·저장 여부는 앱이 확인하지 못합니다.` +
@@ -277,16 +215,13 @@ $("bookPrint").onclick = async () => {
     setBusy(false);
     window.print();
   } catch (e) {
-    clearPrinted();
+    clearCustomPrint();
     text("bookStatus", friendly(e, "문집을 만들지 못했습니다. 다시 시도해 주세요."));
   } finally {
     setBusy(false);
     refreshBook();
   }
 };
-// 인쇄 창이 닫히면 문집 문서와 그림의 임시 주소를 치운다.
-window.addEventListener("afterprint", clearPrinted);
-
 $("bookDrawer").addEventListener("toggle", () => {
   if ($("bookDrawer").open) refreshBook();
 });
