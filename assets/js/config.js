@@ -1,5 +1,5 @@
 // 앱 버전. tools/set-version.cjs가 index.html과 모든 불러오기 주소의 ?v= 값과 함께 바꾼다.
-export const APP_VERSION = "2026.12.18-3";
+export const APP_VERSION = "2026.12.18-4";
 export const LIMITS = Object.freeze({
   input: 100 * 1024 ** 2,
   file: 50 * 1024 ** 2,

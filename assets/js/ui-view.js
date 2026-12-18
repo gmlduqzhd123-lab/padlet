@@ -1,8 +1,8 @@
 // 목록 순서·표시 옵션·작성자 표기처럼 화면과 저장이 함께 쓰는 계산.
-import { authorAliases } from "./export.js?v=2026.12.18-3";
-import { safeName } from "./security.js?v=2026.12.18-3";
-import { S } from "./ui-state.js?v=2026.12.18-3";
-import { $ } from "./ui-dom.js?v=2026.12.18-3";
+import { authorAliases } from "./export.js?v=2026.12.18-4";
+import { safeName } from "./security.js?v=2026.12.18-4";
+import { S } from "./ui-state.js?v=2026.12.18-4";
+import { $ } from "./ui-dom.js?v=2026.12.18-4";
 
 // 화면·복사에 쓰는 글 한 건의 정리본. 본문은 저장 문서와 같은 bodyOrganized(직접 고친 내용 포함)를 쓴다.
 export function formatPostOrganized(p, withComments = $("showComments").checked) {

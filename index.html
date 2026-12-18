@@ -7,7 +7,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
-    <meta name="app-version" content="2026.12.18-3" />
+    <meta name="app-version" content="2026.12.18-4" />
     <title>엽쌤의 패들렛 정리함</title>
     <meta name="description" content="패들렛 게시물과 첨부 파일을 한곳에 모아 정리하고 폴더·ZIP으로 저장하는 도구" />
     <!-- 링크 공유 미리보기 (카카오톡·문자 등) -->
@@ -34,21 +34,21 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="패들렛 정리함" />
     <!-- 스타일은 영역별 파일이다. 아래 순서를 바꾸지 않는다(뒤 파일이 앞 파일을 덮어쓴다). -->
-    <link rel="stylesheet" href="./assets/css/base.css?v=2026.12.18-3" />
-    <link rel="stylesheet" href="./assets/css/start.css?v=2026.12.18-3" />
-    <link rel="stylesheet" href="./assets/css/result.css?v=2026.12.18-3" />
-    <link rel="stylesheet" href="./assets/css/list-detail.css?v=2026.12.18-3" />
-    <link rel="stylesheet" href="./assets/css/drawers.css?v=2026.12.18-3" />
-    <link rel="stylesheet" href="./assets/css/dialogs.css?v=2026.12.18-3" />
-    <link rel="stylesheet" href="./assets/css/print.css?v=2026.12.18-3" />
-    <link rel="stylesheet" href="./assets/css/overrides.css?v=2026.12.18-3" />
+    <link rel="stylesheet" href="./assets/css/base.css?v=2026.12.18-4" />
+    <link rel="stylesheet" href="./assets/css/start.css?v=2026.12.18-4" />
+    <link rel="stylesheet" href="./assets/css/result.css?v=2026.12.18-4" />
+    <link rel="stylesheet" href="./assets/css/list-detail.css?v=2026.12.18-4" />
+    <link rel="stylesheet" href="./assets/css/drawers.css?v=2026.12.18-4" />
+    <link rel="stylesheet" href="./assets/css/dialogs.css?v=2026.12.18-4" />
+    <link rel="stylesheet" href="./assets/css/print.css?v=2026.12.18-4" />
+    <link rel="stylesheet" href="./assets/css/overrides.css?v=2026.12.18-4" />
     <!-- 엑셀 라이브러리(xlsx)는 파일을 읽는 Worker에서만 불러온다. -->
     <script defer src="./assets/vendor/fflate-0.8.2.js"></script>
-    <script defer src="./assets/js/app-guard.js?v=2026.12.18-3"></script>
-    <script type="module" src="./assets/js/app.js?v=2026.12.18-3"></script>
-    <script type="module" src="./assets/js/app-install.js?v=2026.12.18-3"></script>
-    <script type="module" src="./assets/js/app-qr.js?v=2026.12.18-3"></script>
-    <script type="module" src="./assets/js/app-offline.js?v=2026.12.18-3"></script>
+    <script defer src="./assets/js/app-guard.js?v=2026.12.18-4"></script>
+    <script type="module" src="./assets/js/app.js?v=2026.12.18-4"></script>
+    <script type="module" src="./assets/js/app-install.js?v=2026.12.18-4"></script>
+    <script type="module" src="./assets/js/app-qr.js?v=2026.12.18-4"></script>
+    <script type="module" src="./assets/js/app-offline.js?v=2026.12.18-4"></script>
   </head>
   <body>
     <a class="skip-link" id="skipLink" href="#import">자료 가져오기로 건너뛰기</a>
@@ -370,6 +370,12 @@
             </div>
           </div>
 
+          <!-- 제출 현황에서 ‘글 보기’를 눌렀을 때만 보이는 안내 줄 -->
+          <p id="onlyPostsBar" class="only-posts-bar" hidden>
+            <span id="onlyPostsLabel"></span>
+            <button id="onlyPostsClear" class="link-btn" type="button">모든 글 보기</button>
+          </p>
+
           <p id="resultCount" class="result-count" aria-live="polite"></p>
 
           <!-- 좌측 게시물 카드 목록 + 우측 선택 게시물 상세 내용 (좁은 화면에서는 글을 누르면 상세가 전체 화면으로 열림) -->
@@ -382,6 +388,45 @@
             </div>
           </div>
         </section>
+
+        <!-- 제출 현황: 학급 명단과 작성자를 견주어 누가 냈는지 본다. 명단은 이 탭의 메모리에만 둔다. -->
+        <details id="rosterDrawer" class="card advanced-organize-drawer roster-drawer">
+          <summary>
+            <span>🙋 제출 현황 · 학급 명단과 대조 <span id="rosterBrief" class="roster-brief"></span></span>
+            <span class="summary-chevron" aria-hidden="true"></span>
+          </summary>
+          <section class="organize-section-inner">
+            <p class="muted">학급 명단을 붙여 넣으면 누가 냈고 누가 안 냈는지, 몇 편 썼는지 보여 줍니다. 올린 파일의 작성자 칸에 적힌 이름으로만 셉니다. 명단은 이 탭의 메모리에만 두고 브라우저에 저장하거나 어디로 보내지 않으며, 저장 묶음(ZIP)과 이어하기 파일에도 넣지 않습니다.</p>
+            <label for="rosterNames" class="roster-label">학급 명단 (한 줄에 한 명 또는 쉼표로 구분 · 앞에 번호를 붙여도 됩니다)
+              <textarea id="rosterNames" rows="6" autocomplete="off" spellcheck="false" placeholder="예:&#10;1 김하늘&#10;2 이바다&#10;3 박산"></textarea>
+            </label>
+            <div class="action-row roster-actions">
+              <button id="rosterCheck" class="primary-btn sm-btn" type="button">명단과 대조하기</button>
+              <label class="check-pill"><input id="rosterUseTitle" type="checkbox" /> 제목에 적힌 이름도 찾기</label>
+              <button id="rosterClear" class="link-btn" type="button">명단 지우기</button>
+            </div>
+            <p id="rosterStatus" class="roster-status" aria-live="polite"></p>
+            <div id="rosterResult" class="roster-result" hidden>
+              <p id="rosterCounts" class="roster-counts"></p>
+              <div id="rosterMissing" class="roster-missing"></div>
+              <div id="rosterReview" class="roster-review"></div>
+              <div class="roster-table-wrap">
+                <table class="roster-table">
+                  <caption class="sr-only">명단 순서대로 본 학생별 제출 현황</caption>
+                  <thead>
+                    <tr><th scope="col">번호</th><th scope="col">이름</th><th scope="col">낸 글</th><th scope="col">상태</th><th scope="col"><span class="sr-only">글 보기</span></th></tr>
+                  </thead>
+                  <tbody id="rosterRows"></tbody>
+                </table>
+              </div>
+              <div class="action-row roster-actions">
+                <button id="rosterCopy" class="secondary sm-btn" type="button">📋 제출 현황 복사</button>
+                <button id="rosterCsv" class="secondary sm-btn" type="button">⬇️ 제출 현황 CSV 받기</button>
+              </div>
+              <p class="muted roster-caution">복사한 글과 CSV에는 학생 이름이 그대로 들어 있습니다. 이름이 같으면 같은 사람으로 셀 뿐 본인 확인이 아니며, 별명·모둠 이름으로 올린 글과 올린 파일에 없는 글은 셀 수 없습니다.</p>
+            </div>
+          </section>
+        </details>
 
         <!-- 전체 글 모아보기 비교는 필요할 때만 펼쳐보는 하단 접이식 메뉴로 정리 -->
         <details id="organizeDrawer" class="card advanced-organize-drawer">
@@ -459,7 +504,7 @@
       <footer>
         <div class="footer-inner">
           <span>모든 자료는 서버로 전송되지 않으며 현재 브라우저 탭에서만 안전하게 처리됩니다.</span>
-          <span id="appVersion">버전 2026.12.18-3</span>
+          <span id="appVersion">버전 2026.12.18-4</span>
           <span id="offlineStatus" class="offline-status" aria-live="polite"></span>
           <p class="copyright">
             © 2026 엽쌤. All rights reserved. ·

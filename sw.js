@@ -3,7 +3,7 @@
 // 보관하지 않는 것: 사용자가 올린 게시물·첨부·작업 내용. 그런 자료는 이 파일을 거치지도 않는다
 // (앱은 자료를 네트워크로 보내지 않고 탭의 메모리에서만 다룬다).
 // VERSION과 아래 목록의 ?v= 값은 tools/set-version.cjs가 config.js의 APP_VERSION과 함께 바꾼다.
-const VERSION = "2026.12.18-3";
+const VERSION = "2026.12.18-4";
 const PREFIX = "padlet-app-";
 const CACHE = PREFIX + VERSION;
 const v = (path) => `${path}?v=${VERSION}`;
@@ -31,6 +31,7 @@ const SHELL = [
   v("assets/js/local-import.js"),
   v("assets/js/rewrite-prep.js"),
   v("assets/js/rewrite-ui.js"),
+  v("assets/js/roster.js"),
   v("assets/js/security.js"),
   v("assets/js/ui-detail.js"),
   v("assets/js/ui-docs.js"),
@@ -38,6 +39,7 @@ const SHELL = [
   v("assets/js/ui-import.js"),
   v("assets/js/ui-list.js"),
   v("assets/js/ui-project.js"),
+  v("assets/js/ui-roster.js"),
   v("assets/js/ui-sample.js"),
   v("assets/js/ui-save.js"),
   v("assets/js/ui-state.js"),

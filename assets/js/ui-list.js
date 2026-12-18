@@ -1,10 +1,11 @@
 // 결과 화면의 숫자 카드·안내 문구와 글 목록, 검색·필터·정렬·전체 선택.
-import { summary } from "./export.js?v=2026.12.18-3";
-import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-3";
-import { $, text, node, narrowLayout } from "./ui-dom.js?v=2026.12.18-3";
-import { orderedPosts } from "./ui-view.js?v=2026.12.18-3";
-import { renderDetail, discardEditOk } from "./ui-detail.js?v=2026.12.18-3";
-import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-3";
+import { summary } from "./export.js?v=2026.12.18-4";
+import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-4";
+import { $, text, node, narrowLayout } from "./ui-dom.js?v=2026.12.18-4";
+import { orderedPosts } from "./ui-view.js?v=2026.12.18-4";
+import { renderDetail, discardEditOk } from "./ui-detail.js?v=2026.12.18-4";
+import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-4";
+import { refreshRoster } from "./ui-roster.js?v=2026.12.18-4";
 
 // 검색·필터·정렬 결과 전체(화면에 그리지 않은 글 포함). ‘보이는 글 선택’이 이 목록을 쓴다.
 let visiblePostIds = [];
@@ -45,6 +46,14 @@ $("filterToggle").onclick = () => {
   syncFilterToggle();
 };
 
+// 제출 현황에서 고른 ‘이 글만 보기’를 푼다.
+$("onlyPostsClear").onclick = () => {
+  S.onlyPosts = null;
+  S.listLimit = LIST_PAGE;
+  renderViewOnly();
+  $("search").focus();
+};
+
 // 검색·필터처럼 저장 내용은 그대로이고 보이는 목록만 바뀔 때 쓴다.
 export function renderViewOnly() {
   render(true);
@@ -53,6 +62,8 @@ export function renderViewOnly() {
 // 전체 다시 그리기. 체크 하나처럼 작은 변화는 아래의 부분 갱신 함수를 따로 부른다.
 export function render(viewOnly = false) {
   if (!S.project) return;
+  // 자료가 바뀌었으면 제출 현황도 다시 센다(명단을 넣었을 때만).
+  if (!viewOnly) refreshRoster();
   renderSummary();
   renderList();
   renderDetail();
@@ -191,7 +202,8 @@ function renderList() {
         !["body", "unresolved"].includes(type) &&
         !refs.some((a) => a.mediaKind === type)) ||
       (S.quickFilter === "selected" && !p.selected) ||
-      (S.quickFilter === "assets" && !hasResolvedAsset)
+      (S.quickFilter === "assets" && !hasResolvedAsset) ||
+      (S.onlyPosts && !S.onlyPosts.ids.has(p.id))
     )
       continue;
 
@@ -294,6 +306,8 @@ function renderList() {
       ),
     );
   syncFilterToggle();
+  $("onlyPostsBar").hidden = !S.onlyPosts;
+  text("onlyPostsLabel", S.onlyPosts ? S.onlyPosts.label : "");
   const filtered = visible !== total;
   text("selectAll", filtered ? `보이는 ${visible}개 선택` : "전체 선택");
   text("selectNone", filtered ? `보이는 ${visible}개 해제` : "전체 해제");

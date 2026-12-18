@@ -1,5 +1,5 @@
 /* =========================================================
-   아래쪽 접이식 영역: 모든 게시물 모아보기, 재창작 준비.
+   아래쪽 접이식 영역: 제출 현황(명단 대조), 모든 게시물 모아보기, 재창작 준비.
    ========================================================= */
 
 /* 하단 전체 글 비교 접이식 서랍 */
@@ -106,7 +106,8 @@ body.has-project .rewrite-drawer {
   font-weight: 700;
 }
 
-.rewrite-drawer textarea {
+.rewrite-drawer textarea,
+.roster-drawer textarea {
   display: block;
   width: 100%;
   margin-top: 6px;
@@ -232,4 +233,164 @@ body.has-project .rewrite-drawer {
 
 .compare-box pre {
   font-size: 15px;
+}
+
+/* 제출 현황(명단 대조): 명단 입력, 안 낸 학생, 작성자 표기 확인, 학생별 표 */
+.roster-brief {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.roster-label {
+  margin: 14px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.roster-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.roster-status {
+  margin: 12px 0 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--gold-text);
+  white-space: pre-line;
+}
+
+.roster-status:empty {
+  display: none;
+}
+
+.roster-result {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.roster-counts {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.roster-result h3 {
+  margin: 0 0 6px;
+  font-size: 15.5px;
+}
+
+.roster-missing,
+.roster-review {
+  margin-bottom: 18px;
+}
+
+.roster-missing p,
+.roster-review p {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--text-muted);
+}
+
+.roster-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.roster-chips li {
+  padding: 6px 14px;
+  border: 1px solid var(--warn);
+  border-radius: 999px;
+  background: var(--warn-soft);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.roster-review-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.roster-review-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.roster-review-what {
+  flex: 1 1 280px;
+  min-width: 0;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+
+.roster-review-list select {
+  flex: 0 1 220px;
+  width: auto;
+}
+
+.roster-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 14px;
+}
+
+.roster-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+}
+
+.roster-table th,
+.roster-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.roster-table thead th {
+  font-size: 14px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.roster-table tbody th {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.roster-table small {
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.roster-table tr[data-status="none"] td:nth-child(4),
+.roster-table tr[data-status="check"] td:nth-child(4) {
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.roster-result .roster-caution {
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .roster-review-list select {
+    flex: 1 1 100%;
+  }
+
+  .roster-table th,
+  .roster-table td {
+    padding: 8px 6px;
+  }
 }

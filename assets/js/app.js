@@ -4,16 +4,18 @@
 //   ui-import  가져오기·첨부 추가      ui-sample  예시 자료
 //   ui-list    숫자 카드·목록·필터     ui-detail  글 상세·고치기·첨부 연결
 //   ui-docs    모아보기·파일 미리 보기 ui-save    ZIP·이어하기·폴더·인쇄
-import { initRewritePrep } from "./rewrite-ui.js?v=2026.12.18-3";
-import { S } from "./ui-state.js?v=2026.12.18-3";
-import { $ } from "./ui-dom.js?v=2026.12.18-3";
-import "./ui-project.js?v=2026.12.18-3";
-import "./ui-import.js?v=2026.12.18-3";
-import "./ui-sample.js?v=2026.12.18-3";
-import "./ui-list.js?v=2026.12.18-3";
-import "./ui-detail.js?v=2026.12.18-3";
-import "./ui-docs.js?v=2026.12.18-3";
-import "./ui-save.js?v=2026.12.18-3";
+//   ui-roster  제출 현황(명단 대조). 계산은 roster.js
+import { initRewritePrep } from "./rewrite-ui.js?v=2026.12.18-4";
+import { S } from "./ui-state.js?v=2026.12.18-4";
+import { $ } from "./ui-dom.js?v=2026.12.18-4";
+import "./ui-project.js?v=2026.12.18-4";
+import "./ui-import.js?v=2026.12.18-4";
+import "./ui-sample.js?v=2026.12.18-4";
+import "./ui-list.js?v=2026.12.18-4";
+import "./ui-detail.js?v=2026.12.18-4";
+import "./ui-docs.js?v=2026.12.18-4";
+import "./ui-save.js?v=2026.12.18-4";
+import "./ui-roster.js?v=2026.12.18-4";
 
 initRewritePrep({
   getProject: () => S.project,

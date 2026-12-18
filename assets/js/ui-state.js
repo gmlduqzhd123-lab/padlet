@@ -18,6 +18,8 @@ export const S = {
   // 이어하기 파일에서 넘어온 ‘이 첨부는 이 파일과 연결돼 있었다’는 기록과 다시 올릴 파일 이름.
   workHints: new Map(),
   workAssets: [],
+  // 제출 현황에서 ‘글 보기’로 고른 글 묶음 { label, ids:Set }. 있으면 목록에 이 글들만 보인다.
+  onlyPosts: null,
 };
 // 목록은 한 번에 이만큼만 그리고 나머지는 ‘더 보기’로 이어 붙인다. 선택·저장 범위와는 무관하다.
 export const LIST_PAGE = 200;

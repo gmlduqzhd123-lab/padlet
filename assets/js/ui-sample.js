@@ -1,10 +1,10 @@
 // ‘✨ 예시 자료로 1초 체험하기’: 가상의 게시물 3건과 첨부 3개를 화면에 올린다. 파일을 읽지 않는다.
-import { normalize } from "./local-import.js?v=2026.12.18-3";
-import { utf8 } from "./security.js?v=2026.12.18-3";
-import { S } from "./ui-state.js?v=2026.12.18-3";
-import { $, node } from "./ui-dom.js?v=2026.12.18-3";
-import { mapping } from "./ui-import.js?v=2026.12.18-3";
-import { installProject } from "./ui-project.js?v=2026.12.18-3";
+import { normalize } from "./local-import.js?v=2026.12.18-4";
+import { utf8 } from "./security.js?v=2026.12.18-4";
+import { S } from "./ui-state.js?v=2026.12.18-4";
+import { $, node } from "./ui-dom.js?v=2026.12.18-4";
+import { mapping } from "./ui-import.js?v=2026.12.18-4";
+import { installProject } from "./ui-project.js?v=2026.12.18-4";
 
 const SAMPLE_PNG_BYTES = Uint8Array.from(
   atob(
