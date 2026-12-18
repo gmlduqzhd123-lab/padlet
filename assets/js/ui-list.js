@@ -1,0 +1,340 @@
+// 결과 화면의 숫자 카드·안내 문구와 글 목록, 검색·필터·정렬·전체 선택.
+import { summary } from "./export.js?v=2026.12.18-3";
+import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-3";
+import { $, text, node, narrowLayout } from "./ui-dom.js?v=2026.12.18-3";
+import { orderedPosts } from "./ui-view.js?v=2026.12.18-3";
+import { renderDetail, discardEditOk } from "./ui-detail.js?v=2026.12.18-3";
+import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-3";
+
+// 검색·필터·정렬 결과 전체(화면에 그리지 않은 글 포함). ‘보이는 글 선택’이 이 목록을 쓴다.
+let visiblePostIds = [];
+let searchTimer = null;
+
+// Dashboard Summary Card Click Quick Filters
+for (const card of document.querySelectorAll(".metric-card")) {
+  card.addEventListener("click", () => {
+    if (!S.project) return;
+    const mode = card.dataset.quickFilter || "all";
+    S.quickFilter = mode;
+    if (mode === "unresolved") {
+      $("typeFilter").value = "unresolved";
+    } else if ($("typeFilter").value === "unresolved") {
+      $("typeFilter").value = "";
+    }
+    S.listLimit = LIST_PAGE;
+    renderViewOnly();
+  });
+}
+
+// 좁은 화면에서는 섹션·유형·순서 선택을 접어 두고 버튼으로 펼친다.
+function syncFilterToggle() {
+  const applied = ["sectionFilter", "typeFilter", "sortOrder"].filter(
+    (id) => $(id).value,
+  ).length;
+  const open = $("filterToggle").getAttribute("aria-expanded") === "true";
+  text(
+    "filterToggle",
+    (applied ? `필터·정렬 (${applied}개 적용)` : "필터·정렬") +
+      (open ? " ▴" : " ▾"),
+  );
+}
+$("filterToggle").onclick = () => {
+  const open = $("filterToggle").getAttribute("aria-expanded") !== "true";
+  $("filterToggle").setAttribute("aria-expanded", String(open));
+  $("filterMore").classList.toggle("open", open);
+  syncFilterToggle();
+};
+
+// 검색·필터처럼 저장 내용은 그대로이고 보이는 목록만 바뀔 때 쓴다.
+export function renderViewOnly() {
+  render(true);
+}
+
+// 전체 다시 그리기. 체크 하나처럼 작은 변화는 아래의 부분 갱신 함수를 따로 부른다.
+export function render(viewOnly = false) {
+  if (!S.project) return;
+  renderSummary();
+  renderList();
+  renderDetail();
+  markDocsDirty(viewOnly);
+}
+
+// 숫자 카드·제목·안내 문구. 목록과 문서는 건드리지 않는다.
+export function renderSummary() {
+  const basis = "내보내기 파일 기준";
+  text(
+    "coverage",
+    S.project.coverage.warnings.join("\n") +
+      (S.project.coverage.missingPostIds?.length
+        ? "\n누락 게시물 ID: " + S.project.coverage.missingPostIds.join(", ")
+        : ""),
+  );
+  const stats = summary(S.project, S.assets);
+  text(
+    "stats",
+    `${basis} · 가져옴 ${stats.postsObserved} · 선택 ${stats.postsSelected} · 본문 ${stats.textProcessed} · 첨부 참조 ${stats.attachmentReferences} · 서로 다른 확보 파일 ${stats.uniqueAssets} · 링크만 ${stats.externalLinks} · 미확보 ${stats.unresolved}`,
+  );
+
+  // 상단 완료 배너 제목 업데이트
+  text(
+    "resultHeadline",
+    S.isSampleMode
+      ? `🎉 예시 게시물 ${stats.postsObserved}개와 첨부파일 ${stats.uniqueAssets}개가 준비되었습니다!`
+      : stats.unresolved
+        ? `총 ${stats.postsObserved}개의 게시물을 정리했습니다 · 첨부 ${stats.unresolved}개는 확인이 필요합니다`
+        : `🎉 총 ${stats.postsObserved}개의 게시물이 깔끔하게 정리되었습니다!`,
+  );
+  text(
+    "resultSubline",
+    S.isSampleMode
+      ? "[📦 ZIP 파일로 바로 다운로드]를 눌러 보거나 아래에서 글을 눌러 확인해 보세요. 끝내려면 리셋 버튼을 누르세요."
+      : `저장할 게시물 ${stats.postsSelected}개 · 연결된 첨부파일 ${stats.uniqueAssets}개 · [📦 ZIP 파일로 바로 다운로드]로 저장하거나 글을 복사하세요.`,
+  );
+  // 예시 체험에서는 열 연결을 고칠 파일이 없다.
+  $("openMapping").hidden = !S.table || S.isSampleMode || !!S.table.work;
+  // 좁은 화면에서는 숫자 카드와 겹치는 부제를 숨기되, 예시 체험의 안내는 남긴다.
+  $("resultSubline").classList.toggle("sample-guide", S.isSampleMode);
+  // 댓글 옵션은 댓글 열을 가져온 자료에서만 보인다. 기본은 제외다.
+  $("showCommentsPill").hidden = !S.project.posts.some((p) => p.commentsPlain);
+
+  // Update 4 Summary Dashboard Metric Cards
+  text("metricTotal", String(stats.postsObserved));
+  text("metricSelected", String(stats.postsSelected));
+  text("metricAssets", String(stats.uniqueAssets));
+  text("metricUnresolved", String(stats.unresolved));
+  for (const card of document.querySelectorAll(".metric-card")) {
+    const isUnresolvedFilter = $("typeFilter").value === "unresolved";
+    const cardMode = card.dataset.quickFilter;
+    const isActive = isUnresolvedFilter
+      ? cardMode === "unresolved"
+      : S.quickFilter === cardMode;
+    card.classList.toggle("active", isActive);
+  }
+
+  text(
+    "savePrivacyNote",
+    $("anonymizeAuthors").checked
+      ? "작성자 칸은 ‘작성자N’으로 바뀌어 저장됩니다. 제목·본문·댓글·첨부 파일 안에 적힌 이름은 그대로이니 공유 전에 직접 확인하세요."
+      : "저장·복사·인쇄 문서에는 원문과 작성자 이름이 그대로 들어갑니다. 다른 사람과 공유하기 전에 내용을 확인하세요. 이름을 가리려면 아래 ‘표시·저장 옵션’을 여세요.",
+  );
+  // 접힌 옵션 메뉴에도 지금 설정이 한눈에 보이게 요약을 적는다.
+  text(
+    "saveOptionsSummary",
+    [
+      $("showAuthor").checked
+        ? $("anonymizeAuthors").checked
+          ? "작성자 이름 가림"
+          : "작성자 표시"
+        : "작성자 숨김",
+      $("showDate").checked ? "작성일 표시" : "작성일 숨김",
+      $("showComments").checked ? "댓글 포함" : "",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
+
+  const linkedIds = new Set(S.project.attachments.map((a) => a.assetId));
+  const unlinkedList = S.assets
+    .filter((f) => !linkedIds.has(f.id))
+    .map((f) => f.path);
+  text(
+    "unlinked",
+    unlinkedList.length
+      ? `💡 아직 글에 연결되지 않은 추가 파일 ${unlinkedList.length}개(ZIP 저장 시 함께 보관됨): ` +
+          unlinkedList.slice(0, 10).join(", ") +
+          (unlinkedList.length > 10
+            ? ` 외 ${unlinkedList.length - 10}개`
+            : "")
+      : "",
+  );
+}
+
+// 글 목록. 검색·필터·정렬 결과 전체를 visiblePostIds에 담고, 화면에는 listLimit개까지만 그린다.
+function renderList() {
+  const list = $("posts");
+  list.replaceChildren();
+  visiblePostIds = [];
+  const q = $("search").value.toLowerCase(),
+    section = $("sectionFilter").value,
+    type = $("typeFilter").value;
+  const refsByPost = new Map();
+  for (const a of S.project.attachments)
+    for (const id of a.postIds) {
+      if (!refsByPost.has(id)) refsByPost.set(id, []);
+      refsByPost.get(id).push(a);
+    }
+  const sectionNames = new Map(S.project.sections.map((x) => [x.id, x.name]));
+
+  const sortMode = $("sortOrder").value;
+  const frag = document.createDocumentFragment();
+  let lastGroup = null,
+    shown = 0;
+  for (const p of orderedPosts(sortMode)) {
+    const refs = refsByPost.get(p.id) || [];
+    const sectionName = sectionNames.get(p.sectionId) || "섹션 없음";
+    const hasUnresolved = refs.some(
+      (a) => !a.assetId && a.status !== "linked_only",
+    );
+    const hasResolvedAsset = refs.some((a) => !!a.assetId);
+
+    if (
+      (section && p.sectionId !== section) ||
+      (q &&
+        ![p.titleOriginal, p.bodyPlain, p.authorOriginal, sectionName]
+          .map((x) => String(x || ""))
+          .join("\n")
+          .toLowerCase()
+          .includes(q)) ||
+      (type === "body" && !p.bodyOriginal) ||
+      (type === "unresolved" && !hasUnresolved) ||
+      (type &&
+        !["body", "unresolved"].includes(type) &&
+        !refs.some((a) => a.mediaKind === type)) ||
+      (S.quickFilter === "selected" && !p.selected) ||
+      (S.quickFilter === "assets" && !hasResolvedAsset)
+    )
+      continue;
+
+    visiblePostIds.push(p.id);
+    if (shown >= S.listLimit) continue;
+    shown++;
+    if (sortMode === "section" && lastGroup !== p.sectionId) {
+      lastGroup = p.sectionId;
+      const heading = node("h4", sectionName);
+      heading.className = "post-group";
+      frag.append(heading);
+    }
+    const card = node("div");
+    card.className = "post" + (p.id === S.active ? " active" : "");
+    card.dataset.postId = p.id;
+    card.dataset.status = hasUnresolved
+      ? "unresolved"
+      : refs.length
+        ? "resolved"
+        : "text";
+
+    const label = node("label"),
+      c = node("input");
+    c.type = "checkbox";
+    c.checked = p.selected;
+    c.onchange = () => {
+      p.selected = c.checked;
+      // 체크 하나에 목록 전체와 저장 문서를 다시 만들지 않는다. 숫자만 고치고 문서는 필요할 때 만든다.
+      renderSummary();
+      if (S.quickFilter === "selected") {
+        renderList();
+        [...$("posts").children]
+          .find((item) => item.dataset.postId === p.id)
+          ?.querySelector("input")
+          ?.focus();
+      }
+      markDocsDirty();
+    };
+    const authorTag = p.authorOriginal ? ` · ✍️ ${p.authorOriginal}` : "";
+    label.append(c, document.createTextNode(` 저장에 포함${authorTag}`));
+
+    const b = node("button", p.titleOriginal || "[제목 없음]");
+    b.type = "button";
+    b.onclick = () => {
+      if (S.active !== p.id && !discardEditOk()) return;
+      S.active = p.id;
+      for (const item of $("posts").children) item.classList.remove("active");
+      card.classList.add("active");
+      S.detailOpen = true;
+      renderDetail();
+      // 좁은 화면에서는 상세가 전체 화면으로 열리므로 닫기 버튼으로 포커스를 옮긴다.
+      if (narrowLayout()) $("detail").querySelector(".detail-back")?.focus();
+    };
+
+    const attachStatus = hasUnresolved
+      ? `⚠️ 첨부 확인 필요 (${refs.length}개)`
+      : refs.length
+        ? `📎 첨부 ${refs.length}개`
+        : "📄 글만 있음";
+
+    card.append(
+      label,
+      b,
+      node("p", p.bodyPlain ? p.bodyPlain.slice(0, 90) : "[본문 없음]"),
+      node("small", `${attachStatus} · ${sectionName}`),
+    );
+    frag.append(card);
+  }
+  list.append(frag);
+  const total = S.project.posts.length,
+    visible = visiblePostIds.length;
+  if (visible > shown) {
+    const more = node(
+      "button",
+      `다음 ${Math.min(LIST_PAGE, visible - shown)}개 더 보기 (남은 글 ${visible - shown}개)`,
+    );
+    more.type = "button";
+    more.className = "secondary sm-btn list-more";
+    more.onclick = () => {
+      const firstNew = shown;
+      S.listLimit += LIST_PAGE;
+      renderList();
+      $("posts").querySelectorAll(".post button")[firstNew]?.focus();
+    };
+    list.append(more);
+  }
+  text(
+    "resultCount",
+    (visible === total
+      ? `게시물 ${total}개 모두 표시`
+      : `게시물 ${total}개 중 ${visible}개 표시`) +
+      (visible > shown ? ` · 화면에는 먼저 ${shown}개` : "") +
+      (sortMode ? " · 전체 글모음·복사·인쇄도 이 순서" : ""),
+  );
+  if (!visible)
+    list.append(
+      node(
+        "p",
+        "조건에 맞는 게시물이 없습니다. 검색이나 필터를 변경하세요.",
+      ),
+    );
+  syncFilterToggle();
+  const filtered = visible !== total;
+  text("selectAll", filtered ? `보이는 ${visible}개 선택` : "전체 선택");
+  text("selectNone", filtered ? `보이는 ${visible}개 해제` : "전체 해제");
+}
+
+for (const id of [
+  "sectionFilter",
+  "typeFilter",
+  "sortOrder",
+])
+  $(id).oninput = () => {
+    S.listLimit = LIST_PAGE;
+    // 순서는 저장 문서에도 쓰이지만 섹션·유형 필터는 보기만 바꾼다.
+    if (id === "sortOrder") render();
+    else renderViewOnly();
+  };
+// 문서 표시 옵션은 목록 모양을 바꾸지 않으므로 안내 문구·상세·문서만 갱신한다.
+for (const id of ["showAuthor", "showDate", "showComments", "anonymizeAuthors"])
+  $(id).oninput = () => {
+    renderSummary();
+    renderDetail();
+    markDocsDirty();
+  };
+// 검색은 글자마다 목록을 다시 만들지 않도록 잠깐 모았다가 한 번만 그린다.
+$("search").oninput = () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    S.listLimit = LIST_PAGE;
+    renderViewOnly();
+  }, 150);
+};
+
+for (const [id, selected] of [
+  ["selectAll", true],
+  ["selectNone", false],
+])
+  $(id).onclick = () => {
+    // 검색·필터 중에는 화면에 보이는 글만 바꾼다. 숨겨진 글의 선택은 유지한다.
+    const visible = new Set(visiblePostIds);
+    S.project?.posts.forEach((p) => {
+      if (visible.has(p.id)) p.selected = selected;
+    });
+    render();
+  };

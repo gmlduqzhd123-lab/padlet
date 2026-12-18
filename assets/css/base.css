@@ -1,0 +1,731 @@
+/* =========================================================
+   바탕: 글꼴, 색·간격 변수, 기본 요소, 상단바, 카드, 버튼·입력, 접이식 메뉴, 하단, 오류 안내 띠.
+   다른 파일보다 먼저 불러온다.
+   ========================================================= */
+
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 400;
+  font-display: swap;
+  src: local("Pretendard Medium"), local("Pretendard-Medium"),
+    url("../fonts/Pretendard-Medium.subset.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 500;
+  font-display: swap;
+  src: local("Pretendard Medium"), local("Pretendard-Medium"),
+    url("../fonts/Pretendard-Medium.subset.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 600;
+  font-display: swap;
+  src: local("Pretendard Bold"), local("Pretendard-Bold"),
+    url("../fonts/Pretendard-Bold.subset.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 700;
+  font-display: swap;
+  src: local("Pretendard Bold"), local("Pretendard-Bold"),
+    url("../fonts/Pretendard-Bold.subset.woff2") format("woff2");
+}
+
+/* 가장 굵은 제목·숫자(800)도 Bold 파일로 그린다. 글꼴 파일을 2개만 받게 하려는 것이다. */
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 800;
+  font-display: swap;
+  src: local("Pretendard Bold"), local("Pretendard-Bold"),
+    url("../fonts/Pretendard-Bold.subset.woff2") format("woff2");
+}
+
+:root {
+  --bg: #ede7d9;
+  --surface: #fbf9f5;
+  --surface-pure: #ffffff;
+  --surface-soft: #f5f1e7;
+  --surface-muted: #ebe5d6;
+  --border: #e2dac9;
+  --border-strong: #cfc5b1;
+  --text: #162820;
+  --text-muted: #556259;
+  --accent: #1e3a2f;
+  --accent-hover: #132820;
+  --accent-soft: #e8f0eb;
+  --gold-bg: #f0eadc;
+  --gold-border: #dfd5c0;
+  --gold-text: #5c4b28;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+  --radius-2xl: 28px;
+  --radius-xl: 22px;
+  --radius-lg: 16px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --shadow-sm: 0 4px 14px rgba(28, 38, 31, 0.05);
+  --shadow-md: 0 28px 60px rgba(28, 38, 31, 0.08), 0 4px 16px rgba(28, 38, 31, 0.04);
+  --shadow-btn: 0 10px 22px rgba(30, 58, 47, 0.22);
+  font-family: "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color: var(--text);
+  background: radial-gradient(circle at 18% 12%, #f4efe4 0%, #ede7d9 52%, #e6dfd0 100%);
+  line-height: 1.55;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 80px;
+  scroll-behavior: smooth;
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+  word-break: keep-all;
+  background: radial-gradient(circle at 18% 12%, #f4efe4 0%, #ede7d9 52%, #e6dfd0 100%);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+a,
+button,
+input,
+select,
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: fixed;
+  left: 16px;
+  top: -100px;
+  z-index: 100;
+  background: var(--surface-pure);
+  color: var(--accent);
+  font-weight: 700;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(251, 249, 244, 0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(30, 58, 47, 0.1);
+  padding: 15px 36px;
+}
+
+.topbar-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.brand-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #1e3a2f, #132820);
+  color: #f6f1e6;
+  box-shadow: 0 6px 16px rgba(30, 58, 47, 0.22);
+  flex-shrink: 0;
+}
+
+.brand-text strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: #162a22;
+  line-height: 1.2;
+}
+
+.brand-text small {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #6b7268;
+  margin-top: 2px;
+  letter-spacing: -0.01em;
+}
+
+.utility-key {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.install-button {
+  width: auto;
+  margin: 0;
+  min-height: 38px;
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fbf9f4;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.install-button:hover:not(:disabled) {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.qr-button {
+  background: var(--surface-pure);
+  color: #2b3930;
+  border: 1px solid #d8d1c2;
+  padding: 9px 18px;
+  font-weight: 600;
+}
+
+.qr-button:hover:not(:disabled) {
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
+}
+
+.reset-btn {
+  margin: 0;
+  padding: 8px 16px;
+  min-height: 38px;
+  border-radius: 999px;
+  background: #fdf6f6;
+  color: var(--danger);
+  border: 1px solid #f2b8b5;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.reset-btn:hover:not(:disabled) {
+  background: var(--danger);
+  color: #fff;
+  border-color: var(--danger);
+}
+
+main {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 36px 24px 60px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid rgba(30, 58, 47, 0.11);
+  border-radius: var(--radius-2xl);
+  padding: 36px 40px;
+  margin-bottom: 22px;
+  box-shadow: var(--shadow-md);
+}
+
+.step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--gold-bg);
+  border: 1px solid var(--gold-border);
+  color: var(--gold-text);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.sample-pill {
+  background: #fef3c7;
+  border-color: #f3d078;
+  color: #854d0e;
+  margin-bottom: 8px;
+}
+
+h1 {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.24;
+  margin: 0 0 12px;
+  color: #14261e;
+}
+
+h2 {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin: 0 0 6px;
+  color: #14261e;
+}
+
+h3 {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0 0 8px;
+}
+
+h4 {
+  font-size: 14.5px;
+  font-weight: 700;
+  margin: 14px 0 8px;
+}
+
+/* 폼 요소 공통 */
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 8px 0 4px;
+  color: var(--text);
+}
+
+input:not([type="checkbox"]):not(.sr-only),
+select {
+  font: inherit;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-pure);
+  color: var(--text);
+  font-size: 14.5px;
+}
+
+input[type="file"]:not(.sr-only) {
+  padding: 7px;
+  font-size: 14px;
+  background: var(--surface-pure);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+}
+
+input::file-selector-button {
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #fbf9f4;
+  background: var(--accent);
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 12px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+
+input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+
+button {
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  background: var(--accent);
+  color: #fbf9f4;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  min-height: 40px;
+  padding: 8px 16px;
+  cursor: pointer;
+  margin: 0;
+  transition: all 0.15s ease;
+}
+
+button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+button.secondary {
+  background: var(--surface-pure);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+button.secondary:hover:not(:disabled) {
+  background: var(--surface-soft);
+}
+
+button.sm-btn {
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 14px;
+}
+
+button.lg-btn {
+  min-height: 46px;
+  padding: 11px 20px;
+  font-size: 15px;
+  border-radius: 12px;
+  letter-spacing: -0.015em;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 접이식 상세 설정 아코디언 */
+.compact-details {
+  border: 1px solid #e4dccb;
+  border-radius: 14px;
+  background: #f5f1e7;
+  padding: 4px 20px;
+  margin-top: 16px;
+}
+
+.compact-details summary {
+  cursor: pointer;
+  padding: 11px 2px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #555e56;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.compact-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary-chevron {
+  font-size: 14px;
+  font-weight: 600;
+  color: #6b7268;
+  white-space: nowrap;
+}
+
+.compact-details[open] {
+  padding-bottom: 18px;
+}
+
+/* 펼침 표시는 글자를 뒤집지 않고 문구와 화살표를 바꾼다. */
+.summary-chevron::after {
+  content: "펼치기 ▾";
+}
+
+details[open] > summary .summary-chevron::after {
+  content: "접기 ▴";
+}
+
+.options-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 6px;
+  margin-bottom: 12px;
+}
+
+#mapping,
+.mapping-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.action-row {
+  display: flex;
+  gap: 8px;
+}
+
+/* 상태 콜아웃 */
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  margin: 8px 0 0;
+}
+
+pre:empty,
+p:empty {
+  display: none;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 하단 푸터 */
+footer {
+  max-width: 980px;
+  margin: 12px auto 0;
+  padding: 18px 8px 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  border-top: 1px solid rgba(30, 58, 47, 0.1);
+}
+
+body.has-project footer {
+  max-width: 1240px;
+}
+
+.footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+footer a {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+footer a:hover {
+  text-decoration: underline;
+}
+
+footer .copyright {
+  margin: 0;
+}
+
+@page {
+  margin: 18mm 16mm;
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    padding: 12px 16px;
+  }
+
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+  }
+
+  .brand-text small {
+    display: none;
+  }
+
+  /* 아주 좁은 화면(360px)에서는 버튼을 밀어내지 않도록 앱 이름이 줄어들 수 있게 한다 */
+  .brand-group,
+  .brand,
+  .brand-text {
+    min-width: 0;
+  }
+
+  .brand {
+    gap: 10px;
+  }
+
+  .utility-key {
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  .brand-text strong {
+    font-size: 16.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .install-wide {
+    display: none;
+  }
+
+  /* 결과 화면 배너에 같은 버튼이 있으므로 좁은 화면의 상단바에서는 숨겨 가로 넘침을 막는다 */
+  .topbar .reset-btn {
+    display: none;
+  }
+
+  .install-button,
+  .reset-btn {
+    padding: 6px 12px;
+    font-size: 13.5px;
+    min-height: 34px;
+  }
+
+  main {
+    padding: 18px 14px 40px;
+  }
+
+  .desktop-br {
+    display: none;
+  }
+
+  h1 {
+    font-size: 25px;
+  }
+
+  h2 {
+    font-size: 20px;
+  }
+}
+
+/* 예상하지 못한 오류 안내 띠 */
+.app-error {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 18px;
+  background: #fff4f2;
+  border-bottom: 2px solid #c0392b;
+  color: #5c1a12;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.app-error[hidden] {
+  display: none;
+}
+
+.app-error-text {
+  min-width: 0;
+}
+
+.app-error strong {
+  display: block;
+  font-size: 15px;
+}
+
+.app-error p {
+  margin: 2px 0 0;
+}
+
+.app-error details {
+  margin-top: 6px;
+  font-size: 13.5px;
+}
+
+.app-error code {
+  display: block;
+  margin-top: 4px;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.app-error button {
+  flex: 0 0 auto;
+}
+
+/* 화면 하단 버전 표시 */
+#appVersion {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+@media (max-width: 760px) {
+  /* 결과 화면 상단바: 설치·QR 대신 ‘처음으로’ 하나만 둔다(설치·QR은 첫 화면에 있다) */
+  body.has-project .topbar .install-button {
+    display: none;
+  }
+
+  body.has-project .topbar .reset-btn {
+    display: inline-flex;
+  }
+}
+
+.offline-status {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.offline-status:empty {
+  display: none;
+}

@@ -1,34 +1,11 @@
 # 완료 검수표
 
-2026-12-18 8차 검수(로컬 임시 출처 · 헤드리스 Chromium · 가상 자료 · 오프라인은 브라우저 흉내, `node tests/keep.cjs` 11 PASS · `node tests/offline.cjs` 7 PASS): 이어하기 파일에 게시물 전체·체크·고친 정리본·연결 기록·옵션이 있고 첨부 바이트가 없음 PASS, 이어하기 파일만 올려도 체크·고친 글·옵션·저장 이름이 되살아남 PASS, 같은 첨부를 다시 올리면 수동 연결·해제가 되살아나고 닫기 전 ZIP과 내용·원문 위치가 같음 PASS, 첨부를 먼저 올린 뒤 이어하기 파일을 올려도 같음 PASS, 이어 받은 작업을 다시 저장해도 연결 기록 유지 PASS, 손상·변조·더 새로운 판 파일은 열지 않고 안내 PASS, 파일 안의 악성 값(스크립트·프로토타입 오염·경로)은 동작하지 않음 PASS, 나눠 받기 계획이 한도를 지키고 모든 파일을 한 번씩만 담음 PASS, 가상 108MB 자료가 ZIP 3개로 나뉘고 합친 내용이 원본과 같음 PASS, 체크를 바꾸면 나눠 받기 목록이 사라지고 한도 안에서는 ZIP 하나로 돌아감 PASS. 서비스 워커 보관 목록이 실제 파일과 같고 모두 현재 버전임 PASS, 보관함에 앱 파일 26개만 있고 옛 보관함만 지우며 다른 보관함은 그대로 PASS, 자료를 올린 뒤에도 보관함·localStorage·sessionStorage·IndexedDB에 사용자 자료 없음 PASS, 온라인에서는 화면을 네트워크에서 새로 받음 PASS, 오프라인(흉내)에서 새로고침·XLSX 가져오기·ZIP 만들기·글꼴·QR PASS, 새 버전은 화면이 열려 있는 동안 기다렸다가 닫힌 뒤 넘겨받음 PASS, 페이지 오류·외부 요청 0건 PASS. 기존 `run` 29 · `fixes` 9 · `ux2` 7 · `t03` 9 · `extras` 5 · `more` 11 · `design` 8 · `safe` 6 · `layout` 10 PASS(휴대폰 390px 첫 게시물 위치는 버튼 한 개가 늘어 945px). 실제 저장 파일 이름은 UNVERIFIED(헤드리스가 한글 다운로드 이름을 보고하지 않음). 실기기·설치한 앱·아이폰 사파리의 서비스 워커 동작·실제 인터넷 끊김·실제 패들렛 내보내기 파일·공개 Pages 반영 확인은 NOT_RUN.
+## 지금 상태 (2026-12-18)
 
-2026-12-18 7차 검수(로컬 임시 출처 · 헤드리스 Chromium · 가상 자료 · 터치는 흉내, `node tests/layout.cjs` 10 PASS): 390px 휴대폰에서 ‘표시·저장 옵션’이 접힌 채 현재 설정(작성자 표시 · 작성일 표시)을 보여 주고 공유 전 확인 안내는 계속 보임 PASS, 숫자 카드 4개 한 줄 PASS, 첫 게시물 위치 940px(이전 1,296px) PASS, 결과 화면 상단바에 ‘처음으로’ 하나만 PASS, 옵션을 바꾸면 제목 줄 요약이 따라 바뀜 PASS, 휴대폰 필터·정렬 버튼(적용 개수 표시) PASS, 리셋 뒤 처음 상태로 돌아감 PASS, 가져오기 안내가 있으면 옵션이 저절로 펼쳐져 ‘열 연결·인코딩 고치기’에 닿음 PASS, 휴대폰 전체 화면 상세 유지 PASS, 768·820·1024px 태블릿에서 목록과 상세가 나란히 보이고 가로 넘침 없음 PASS, 결과 화면에 12.5px 미만 글자 없음·손가락 화면 입력 칸 16px 이상·1280px 데스크톱 배치 유지 PASS. 기존 `run` 29 · `fixes` 9 · `ux2` 7 · `t03` 9 · `extras` 5 · `more` 11 · `design` 8 · `safe` 6 PASS. 실기기(아이폰·아이패드·안드로이드)에서의 모양·입력 칸 확대 여부, 실제 패들렛 내보내기 파일, 공개 Pages 반영 확인은 NOT_RUN.
-
-2026-12-17 6차 검수(로컬 임시 출처 · 헤드리스 Chromium · 가상 자료, `node tests/safe.cjs` 6 PASS): 잘못된·깨진 파일(pdf, xls, zip, xlsx, json, csv) 안내가 한글로 원인과 다음 행동을 알려 주고 개발자 용어 없음 PASS, 영어 오류를 쉬운 안내로 감쌈 PASS, 예상하지 못한 오류·거부에 안내 띠가 뜨고 닫힘·사용자 취소는 제외 PASS, 앱 파일을 못 불러오거나 판이 섞였을 때 새로고침 안내 PASS, 요청한 앱 파일 주소 전부에 같은 버전 꼬리표·하단 버전 표시 PASS, 390px·820px 터치 흉내에서 시작·결과·상세 화면의 누를 곳 44px 이상과 가로 넘침 없음 PASS. 기존 `run` 29 · `fixes` 9 · `ux2` 7 · `t03` 9 · `extras` 5 · `more` 11 · `design` 8 PASS. 실기기(아이폰·아이패드·안드로이드), 실제 패들렛 내보내기 파일, 공개 Pages 반영 확인은 NOT_RUN.
-
-2026-12-16 5차 검수(링크/API 코드 삭제 · 로컬 임시 출처 · 헤드리스 Chromium · 가상 자료): `#collect`·API 키 입력란·‘원격 첨부 확보’ 버튼이 문서에 없고 CSP `connect-src`가 `'self'`뿐임 PASS, 가져오기·저장 뒤 localStorage/sessionStorage 비어 있음 PASS, 로컬 자료 처리 중 데이터 요청 0건 PASS. `run` 29 · `fixes` 9 · `ux2` 7 · `t03` 9 · `extras` 5 · `more` 11 · `design` 7 PASS. **AC-04·AC-05·AC-10·AC-19는 대상 기능 삭제로 ‘해당 없음’**(AC-10 가운데 브라우저 저장소 비어 있음만 계속 시험). 공개 Pages 반영 확인, 실제 패들렛 내보내기 파일, 실기기, 실제 폴더 선택 창은 NOT_RUN.
-
-2026-12-16 4차 개선 검수(로컬 임시 출처·헤드리스 Chromium·가상 자료, `node tests/more.cjs` 11 PASS): 띄어 쓴 열 이름 인식과 미사용 열·빠진 정보 안내 PASS, 결과 화면에서 열 다시 연결 시 추가 첨부·저장 이름 유지와 사용자 작업 확인 PASS, 주소 첨부에 사용자 클릭 링크만 제공하고 해당 주소로의 요청 0건 PASS, 제목 줄만 있는 파일을 성공으로 표시하지 않음 PASS, 댓글 기본 제외·선택 시에만 포함 PASS, 정렬 순서의 글모음 반영과 원문데이터.json 원본 순서 유지 PASS, 정리본을 고쳐도 01_원문 불변·고침 표시·JSON 다시 열기 복원·되돌리기 PASS, 450개 목록 200개 단위 표시와 체크 시 목록 미재생성·전체 저장 범위 PASS, 엑셀 라이브러리 지연 로딩 PASS, 1280×900 첫 글 첫 화면 내 표시 PASS, 페이지 오류·외부 요청 0건 PASS. 기존 회귀 run 39·fixes 9·ux2 7·t03 9·extras 5·design 7 PASS. 공개 Pages는 직전 배포본(8418143)에서 `tests/pages.cjs` 4 PASS(2026-12-16), 이번 변경본은 배포 전 NOT_RUN. `tests/api.cjs`는 5 PASS 뒤 BLOCKED 그대로. 실제 패들렛 내보내기 열 이름 UNVERIFIED, 실기기·실제 폴더 승인·AC-19 NOT_RUN.
-
-2026-12-15 남은 항목 검수(로컬 임시 출처·헤드리스 Chromium·가상 자료): `tests/run.cjs` 39 PASS(AC-02·03·08·09·11·12·13·18 범위의 로컬 회귀, 폴더는 mock), `tests/extras.cjs` 5 PASS(작성자 가리기 후 출력물 전체에 원래 작성자 이름 없음, 작성자별 글모음 파일명에 실명 없음, 묶음 폴더 저장은 가짜 폴더에서 새 하위 폴더에만 기록), `tests/design.cjs` 7 PASS. `tests/api.cjs`는 AC-04 계열 5개 PASS 뒤 BLOCKED: 원격 첨부 확인 화면 부재로 AC-06(첨부 일부 실패)·원격 확보 관련 가상 시험 NOT_RUN. 실제 폴더 승인·공개 Pages·실기기·AC-19는 NOT_RUN.
-
-2026-12-15 T-03 검수(로컬 임시 출처·헤드리스 Chromium·가상 자료, `node tests/t03.cjs`): AC-16 발췌 문장이 원문 문장 그대로이고 순서·글자 위치 일치, 삭제 표시 문장 제외, 짧은 글 미축약 PASS. AC-17 재창작 묶음에 검토 완료 텍스트만 포함되고 원본 첨부·작성자·원문 링크·이름 목록·미검토 글·가린 연락처 없음 PASS. 원문 속 지시문이 지시문 템플릿에 들어가지 않음 PASS. ZIP 미리 보기와 실제 ZIP 항목 일치 PASS. 외부 요청 0건 PASS. 실제 저장 파일명 UNVERIFIED(헤드리스가 한글 다운로드 이름 미보고), 실제 자료·실기기·공개 Pages·AC-19 NOT_RUN.
-
-2026-12-15 2차 사용성 개선 검수(로컬 임시 출처·헤드리스 Chromium·가상 CSV, `node tests/ux2.cjs`): EUC-KR CSV 자동 판별과 안내 PASS, UTF-8 CSV 기존 동작 PASS, 정렬·섹션 묶음이 저장 문서 순서를 바꾸지 않음 PASS, 작성자·섹션 검색과 결과 수 PASS, 인쇄 문서가 체크한 글만 담고 인쇄 매체에서 단독 표시 PASS, 390px 상세 전체 화면 열기·닫기·포커스 복귀 PASS, 외부 요청 0건 PASS. 실제 프린터/PDF 저장·실기기·공개 Pages·AC-19는 NOT_RUN.
-
-2026-12-15 1차 사용성 결함 수정 검수(로컬 임시 출처·헤드리스 Chromium·가상 CSV/ZIP, `node tests/fixes.cjs`): 나중에 추가한 첨부의 유일 파일명 자동 연결과 AC-13 동일 이름 ambiguous 유지 PASS, 연결 해제·재연결 PASS, 리셋 확인·취소 시 자료 유지 PASS, 필터 범위 선택/해제 PASS, 키보드 보기 전환·포커스 유지 PASS, 360/390/768/1024px 가로 넘침 없음 PASS, 외부 요청 0건 PASS. 기존 회귀(run/api/design)·공개 Pages·실기기·AC-19는 NOT_RUN.
-
-최신 T-02 수정본 후속 배포 검수(2026-10-09): Pages 배포 성공 및 `node tests/pages.cjs` 공개 출처 가상 시험 5개 PASS. HTTP 200/Worker/새 연결 안내/CSV·XLSX·첨부 ZIP/ZIP 출력·독립 해제 확인. AC-19 실제 인증 API 및 실제 폴더 승인 검수는 여전히 NOT_RUN. docs/T02_FIX_REPORT.md 참조.
-
-최신 로컬 수정 검수: [docs/T02_FIX_REPORT.md](docs/T02_FIX_REPORT.md). 첨부정보/원본 미확인 상태, 키 재사용·연결 해제, 원격 실패 사유, 로컬 첨부 추가 및 기존 가져오기/저장 회귀를 이번에 다시 실행했다. 과거 Pages PASS는 최신 수정 배포/실계정 API 검증을 뜻하지 않는다.
-
-2026-10-09 공개 배포 검수: AC-01 PASS (공개 URL HTTP 200/상대경로 자산/Worker), 공개 출처에서 가상 CSV/XLSX·첨부 ZIP과 독립 ZIP 해제 PASS. API 키 없는 경로 원격 요청 0. AC-19 실제 인증 API는 여전히 NOT_RUN. docs/DEPLOYMENT_REPORT.md 참조.
-
-2026-10-09 연결 안내 회귀: 주소 확인/키 미입력 시 원격 요청 0, API 패널 펼침·키 포커스, 실제 요청 후 현재 출처 한정 성공 또는 공급자 오류 표시를 가상 API로 검수했다. 27개 API mock/39개 로컬 PASS. 실제 연결은 NOT_RUN. [기록](docs/CONNECTION_UX_REPORT.md).
-
-T-02 후속 구현/검수는 [docs/T02_REPORT.md](docs/T02_REPORT.md)를 참고한다. 로컬 39개와 API 가상 24개 통과를 실제 패들렛 계정/호스트 검증으로 해석하지 않는다. AC-19는 NOT_RUN이다.
-
-2026-10-08 T-00/T-01 실행 기록은 [docs/TEST_REPORT.md](docs/TEST_REPORT.md)와 [docs/FEASIBILITY.md](docs/FEASIBILITY.md)를 참고한다. 아래 표는 기대 기준이며 전체 PASS 선언이 아니다. 실제 Pages/API/OS 폴더 검수는 NOT_RUN이고 mock 결과와 구분한다.
+- 현재 시험 명령과 결과는 `README.md`의 ‘자동 시험’ 표가 기준이다. 모두 가상 자료·헤드리스 Chromium·로컬 임시 출처다.
+- 아래 AC 표는 검수 기준이다. ‘해당 없음’으로 적힌 항목은 2026-12-16에 삭제한 링크/API 수집 기능의 것이다.
+- 실기기, 실제 패들렛 내보내기 파일, 실제 OS 폴더 선택 창, 실제 인터넷 끊김, 내려받은 파일의 실제 이름은 NOT_RUN/UNVERIFIED다.
+- 날짜가 붙은 검수 결과는 맨 아래 ‘검수 기록’에 최신순으로 적는다. 그 기록의 시험 개수·화면 설명은 작성 당시 기준이다.
 
 ## 기록 규칙
 
@@ -72,15 +49,51 @@ T-02 후속 구현/검수는 [docs/T02_REPORT.md](docs/T02_REPORT.md)를 참고�
 
 ### 1안 디자인 적용 검수 (2026-10-09)
 
-2026-10-15 후속: 설치 안내·QR 다이얼로그를 보존한 최신 원격 병합본에서 로컬 39개·가상 API 47개·디자인 8개를 재검수해 PASS. 사용자 후속 배포 요청에 따른 공개 출처 검수는 `docs/DESIGN_A_DEPLOYMENT_REPORT.md` 참조.
+2026-10-15 후속: 설치 안내·QR 다이얼로그를 보존한 최신 원격 병합본에서 로컬 39개·가상 API 47개·디자인 8개를 재검수해 PASS. 사용자 후속 배포 요청에 따른 공개 출처 검수는 `docs/archive/DESIGN_A_DEPLOYMENT_REPORT.md` 참조.
 
 - PASS: 키보드 건너뛰기 링크, 링크/파일 경로 이동, 단계 메뉴와 저장 단계 선택.
 - PASS: 가상 CSV/ZIP 가져오기 후 검색·게시물 선택 강조와 원문 상세 유지.
 - PASS: 390/768/1024px 가로 넘침 없음. 데스크톱·모바일 실제 화면 캡처 검토.
 - PASS: 로컬 회귀 39개, 가상 API 회귀 47개. 신규 디자인 시험 7개.
 - NOT_RUN: 실제 API 계정/승인 보드·Pages 출처 실연동, 실제 OS 폴더 승인, 이번 디자인의 공개 배포. 접근성 인증을 수행한 것은 아니다.
-- 상세 명령·실패 후 수정 기록: `docs/DESIGN_A_REPORT.md`.
+- 상세 명령·실패 후 수정 기록: `docs/archive/DESIGN_A_REPORT.md`.
 
 - 로컬 처리 검수와 실제 API 연동 검수를 구분한다.
 - AC-19 미실행 상태에서는 ‘링크 자동 수집 검증 완료’라고 표시하지 않는다.
 - 개인정보/키 유출, 원문 손상, 실제 실패의 성공 처리, 사용자 파일 덮어쓰기 오류는 출시 차단 항목이다.
+
+## 검수 기록 (최신순)
+
+이 아래는 작성 당시의 기록이다. 시험 개수·화면 설명·파일 경로는 그때 기준이라 지금과 다를 수 있다.
+
+2026-12-18 9차 검수(로컬 임시 출처 · 헤드리스 Chromium · 가상 자료, 버전 2026.12.18-3): 화면 코드·스타일 파일을 나누고 글꼴을 2종으로 줄인 뒤 기존 시험 11묶음(run 29, fixes 9, ux2 7, t03 9, extras 5, more 11, design 8, safe 6, layout 10, keep 11, offline 7)이 모두 PASS, 새 `node tests/structure.cjs` 8 PASS, ESLint 24개 파일 오류 0, 버전 꼬리표 93곳 일치. 이전 버전과 화면 폭 4가지 × 상태 23~24가지(93개 상태, 요소 118,123개)의 계산 스타일을 비교해 코드·스타일 분리와 선언 정리는 차이 0, 글꼴 변경은 너비 최대 1.1px 차이(높이·줄 수·세로 위치 동일)만 있음을 확인. 포함 글꼴 2개가 제작자 배포본 v1.3.9와 SHA-256 일치. AC-11(XSS)·AC-18(원격 요청 0건)은 나눈 뒤에도 PASS(run·structure). NOT_RUN: 실기기, 사파리·삼성 인터넷에서의 글꼴 표시, 실제 회선에서의 첫 접속 시간, 공개 Pages(`pages.cjs`는 로컬 출처로 스크립트만 4 PASS).
+
+2026-12-18 8차 검수(로컬 임시 출처 · 헤드리스 Chromium · 가상 자료 · 오프라인은 브라우저 흉내, `node tests/keep.cjs` 11 PASS · `node tests/offline.cjs` 7 PASS): 이어하기 파일에 게시물 전체·체크·고친 정리본·연결 기록·옵션이 있고 첨부 바이트가 없음 PASS, 이어하기 파일만 올려도 체크·고친 글·옵션·저장 이름이 되살아남 PASS, 같은 첨부를 다시 올리면 수동 연결·해제가 되살아나고 닫기 전 ZIP과 내용·원문 위치가 같음 PASS, 첨부를 먼저 올린 뒤 이어하기 파일을 올려도 같음 PASS, 이어 받은 작업을 다시 저장해도 연결 기록 유지 PASS, 손상·변조·더 새로운 판 파일은 열지 않고 안내 PASS, 파일 안의 악성 값(스크립트·프로토타입 오염·경로)은 동작하지 않음 PASS, 나눠 받기 계획이 한도를 지키고 모든 파일을 한 번씩만 담음 PASS, 가상 108MB 자료가 ZIP 3개로 나뉘고 합친 내용이 원본과 같음 PASS, 체크를 바꾸면 나눠 받기 목록이 사라지고 한도 안에서는 ZIP 하나로 돌아감 PASS. 서비스 워커 보관 목록이 실제 파일과 같고 모두 현재 버전임 PASS, 보관함에 앱 파일 26개만 있고 옛 보관함만 지우며 다른 보관함은 그대로 PASS, 자료를 올린 뒤에도 보관함·localStorage·sessionStorage·IndexedDB에 사용자 자료 없음 PASS, 온라인에서는 화면을 네트워크에서 새로 받음 PASS, 오프라인(흉내)에서 새로고침·XLSX 가져오기·ZIP 만들기·글꼴·QR PASS, 새 버전은 화면이 열려 있는 동안 기다렸다가 닫힌 뒤 넘겨받음 PASS, 페이지 오류·외부 요청 0건 PASS. 기존 `run` 29 · `fixes` 9 · `ux2` 7 · `t03` 9 · `extras` 5 · `more` 11 · `design` 8 · `safe` 6 · `layout` 10 PASS(휴대폰 390px 첫 게시물 위치는 버튼 한 개가 늘어 945px). 실제 저장 파일 이름은 UNVERIFIED(헤드리스가 한글 다운로드 이름을 보고하지 않음). 실기기·설치한 앱·아이폰 사파리의 서비스 워커 동작·실제 인터넷 끊김·실제 패들렛 내보내기 파일·공개 Pages 반영 확인은 NOT_RUN.
+
+2026-12-18 7차 검수(로컬 임시 출처 · 헤드리스 Chromium · 가상 자료 · 터치는 흉내, `node tests/layout.cjs` 10 PASS): 390px 휴대폰에서 ‘표시·저장 옵션’이 접힌 채 현재 설정(작성자 표시 · 작성일 표시)을 보여 주고 공유 전 확인 안내는 계속 보임 PASS, 숫자 카드 4개 한 줄 PASS, 첫 게시물 위치 940px(이전 1,296px) PASS, 결과 화면 상단바에 ‘처음으로’ 하나만 PASS, 옵션을 바꾸면 제목 줄 요약이 따라 바뀜 PASS, 휴대폰 필터·정렬 버튼(적용 개수 표시) PASS, 리셋 뒤 처음 상태로 돌아감 PASS, 가져오기 안내가 있으면 옵션이 저절로 펼쳐져 ‘열 연결·인코딩 고치기’에 닿음 PASS, 휴대폰 전체 화면 상세 유지 PASS, 768·820·1024px 태블릿에서 목록과 상세가 나란히 보이고 가로 넘침 없음 PASS, 결과 화면에 12.5px 미만 글자 없음·손가락 화면 입력 칸 16px 이상·1280px 데스크톱 배치 유지 PASS. 기존 `run` 29 · `fixes` 9 · `ux2` 7 · `t03` 9 · `extras` 5 · `more` 11 · `design` 8 · `safe` 6 PASS. 실기기(아이폰·아이패드·안드로이드)에서의 모양·입력 칸 확대 여부, 실제 패들렛 내보내기 파일, 공개 Pages 반영 확인은 NOT_RUN.
+
+2026-12-17 6차 검수(로컬 임시 출처 · 헤드리스 Chromium · 가상 자료, `node tests/safe.cjs` 6 PASS): 잘못된·깨진 파일(pdf, xls, zip, xlsx, json, csv) 안내가 한글로 원인과 다음 행동을 알려 주고 개발자 용어 없음 PASS, 영어 오류를 쉬운 안내로 감쌈 PASS, 예상하지 못한 오류·거부에 안내 띠가 뜨고 닫힘·사용자 취소는 제외 PASS, 앱 파일을 못 불러오거나 판이 섞였을 때 새로고침 안내 PASS, 요청한 앱 파일 주소 전부에 같은 버전 꼬리표·하단 버전 표시 PASS, 390px·820px 터치 흉내에서 시작·결과·상세 화면의 누를 곳 44px 이상과 가로 넘침 없음 PASS. 기존 `run` 29 · `fixes` 9 · `ux2` 7 · `t03` 9 · `extras` 5 · `more` 11 · `design` 8 PASS. 실기기(아이폰·아이패드·안드로이드), 실제 패들렛 내보내기 파일, 공개 Pages 반영 확인은 NOT_RUN.
+
+2026-12-16 5차 검수(링크/API 코드 삭제 · 로컬 임시 출처 · 헤드리스 Chromium · 가상 자료): `#collect`·API 키 입력란·‘원격 첨부 확보’ 버튼이 문서에 없고 CSP `connect-src`가 `'self'`뿐임 PASS, 가져오기·저장 뒤 localStorage/sessionStorage 비어 있음 PASS, 로컬 자료 처리 중 데이터 요청 0건 PASS. `run` 29 · `fixes` 9 · `ux2` 7 · `t03` 9 · `extras` 5 · `more` 11 · `design` 7 PASS. **AC-04·AC-05·AC-10·AC-19는 대상 기능 삭제로 ‘해당 없음’**(AC-10 가운데 브라우저 저장소 비어 있음만 계속 시험). 공개 Pages 반영 확인, 실제 패들렛 내보내기 파일, 실기기, 실제 폴더 선택 창은 NOT_RUN.
+
+2026-12-16 4차 개선 검수(로컬 임시 출처·헤드리스 Chromium·가상 자료, `node tests/more.cjs` 11 PASS): 띄어 쓴 열 이름 인식과 미사용 열·빠진 정보 안내 PASS, 결과 화면에서 열 다시 연결 시 추가 첨부·저장 이름 유지와 사용자 작업 확인 PASS, 주소 첨부에 사용자 클릭 링크만 제공하고 해당 주소로의 요청 0건 PASS, 제목 줄만 있는 파일을 성공으로 표시하지 않음 PASS, 댓글 기본 제외·선택 시에만 포함 PASS, 정렬 순서의 글모음 반영과 원문데이터.json 원본 순서 유지 PASS, 정리본을 고쳐도 01_원문 불변·고침 표시·JSON 다시 열기 복원·되돌리기 PASS, 450개 목록 200개 단위 표시와 체크 시 목록 미재생성·전체 저장 범위 PASS, 엑셀 라이브러리 지연 로딩 PASS, 1280×900 첫 글 첫 화면 내 표시 PASS, 페이지 오류·외부 요청 0건 PASS. 기존 회귀 run 39·fixes 9·ux2 7·t03 9·extras 5·design 7 PASS. 공개 Pages는 직전 배포본(8418143)에서 `tests/pages.cjs` 4 PASS(2026-12-16), 이번 변경본은 배포 전 NOT_RUN. `tests/api.cjs`는 5 PASS 뒤 BLOCKED 그대로. 실제 패들렛 내보내기 열 이름 UNVERIFIED, 실기기·실제 폴더 승인·AC-19 NOT_RUN.
+
+2026-12-15 남은 항목 검수(로컬 임시 출처·헤드리스 Chromium·가상 자료): `tests/run.cjs` 39 PASS(AC-02·03·08·09·11·12·13·18 범위의 로컬 회귀, 폴더는 mock), `tests/extras.cjs` 5 PASS(작성자 가리기 후 출력물 전체에 원래 작성자 이름 없음, 작성자별 글모음 파일명에 실명 없음, 묶음 폴더 저장은 가짜 폴더에서 새 하위 폴더에만 기록), `tests/design.cjs` 7 PASS. `tests/api.cjs`는 AC-04 계열 5개 PASS 뒤 BLOCKED: 원격 첨부 확인 화면 부재로 AC-06(첨부 일부 실패)·원격 확보 관련 가상 시험 NOT_RUN. 실제 폴더 승인·공개 Pages·실기기·AC-19는 NOT_RUN.
+
+2026-12-15 T-03 검수(로컬 임시 출처·헤드리스 Chromium·가상 자료, `node tests/t03.cjs`): AC-16 발췌 문장이 원문 문장 그대로이고 순서·글자 위치 일치, 삭제 표시 문장 제외, 짧은 글 미축약 PASS. AC-17 재창작 묶음에 검토 완료 텍스트만 포함되고 원본 첨부·작성자·원문 링크·이름 목록·미검토 글·가린 연락처 없음 PASS. 원문 속 지시문이 지시문 템플릿에 들어가지 않음 PASS. ZIP 미리 보기와 실제 ZIP 항목 일치 PASS. 외부 요청 0건 PASS. 실제 저장 파일명 UNVERIFIED(헤드리스가 한글 다운로드 이름 미보고), 실제 자료·실기기·공개 Pages·AC-19 NOT_RUN.
+
+2026-12-15 2차 사용성 개선 검수(로컬 임시 출처·헤드리스 Chromium·가상 CSV, `node tests/ux2.cjs`): EUC-KR CSV 자동 판별과 안내 PASS, UTF-8 CSV 기존 동작 PASS, 정렬·섹션 묶음이 저장 문서 순서를 바꾸지 않음 PASS, 작성자·섹션 검색과 결과 수 PASS, 인쇄 문서가 체크한 글만 담고 인쇄 매체에서 단독 표시 PASS, 390px 상세 전체 화면 열기·닫기·포커스 복귀 PASS, 외부 요청 0건 PASS. 실제 프린터/PDF 저장·실기기·공개 Pages·AC-19는 NOT_RUN.
+
+2026-12-15 1차 사용성 결함 수정 검수(로컬 임시 출처·헤드리스 Chromium·가상 CSV/ZIP, `node tests/fixes.cjs`): 나중에 추가한 첨부의 유일 파일명 자동 연결과 AC-13 동일 이름 ambiguous 유지 PASS, 연결 해제·재연결 PASS, 리셋 확인·취소 시 자료 유지 PASS, 필터 범위 선택/해제 PASS, 키보드 보기 전환·포커스 유지 PASS, 360/390/768/1024px 가로 넘침 없음 PASS, 외부 요청 0건 PASS. 기존 회귀(run/api/design)·공개 Pages·실기기·AC-19는 NOT_RUN.
+
+최신 T-02 수정본 후속 배포 검수(2026-10-09): Pages 배포 성공 및 `node tests/pages.cjs` 공개 출처 가상 시험 5개 PASS. HTTP 200/Worker/새 연결 안내/CSV·XLSX·첨부 ZIP/ZIP 출력·독립 해제 확인. AC-19 실제 인증 API 및 실제 폴더 승인 검수는 여전히 NOT_RUN. docs/archive/T02_FIX_REPORT.md 참조.
+
+최신 로컬 수정 검수: [docs/archive/T02_FIX_REPORT.md](docs/archive/T02_FIX_REPORT.md). 첨부정보/원본 미확인 상태, 키 재사용·연결 해제, 원격 실패 사유, 로컬 첨부 추가 및 기존 가져오기/저장 회귀를 이번에 다시 실행했다. 과거 Pages PASS는 최신 수정 배포/실계정 API 검증을 뜻하지 않는다.
+
+2026-10-09 공개 배포 검수: AC-01 PASS (공개 URL HTTP 200/상대경로 자산/Worker), 공개 출처에서 가상 CSV/XLSX·첨부 ZIP과 독립 ZIP 해제 PASS. API 키 없는 경로 원격 요청 0. AC-19 실제 인증 API는 여전히 NOT_RUN. docs/archive/DEPLOYMENT_REPORT.md 참조.
+
+2026-10-09 연결 안내 회귀: 주소 확인/키 미입력 시 원격 요청 0, API 패널 펼침·키 포커스, 실제 요청 후 현재 출처 한정 성공 또는 공급자 오류 표시를 가상 API로 검수했다. 27개 API mock/39개 로컬 PASS. 실제 연결은 NOT_RUN. [기록](docs/archive/CONNECTION_UX_REPORT.md).
+
+T-02 후속 구현/검수는 [docs/archive/T02_REPORT.md](docs/archive/T02_REPORT.md)를 참고한다. 로컬 39개와 API 가상 24개 통과를 실제 패들렛 계정/호스트 검증으로 해석하지 않는다. AC-19는 NOT_RUN이다.
+
+2026-10-08 T-00/T-01 실행 기록은 [docs/archive/TEST_REPORT.md](docs/archive/TEST_REPORT.md)와 [docs/archive/FEASIBILITY.md](docs/archive/FEASIBILITY.md)를 참고한다. 아래 표는 기대 기준이며 전체 PASS 선언이 아니다. 실제 Pages/API/OS 폴더 검수는 NOT_RUN이고 mock 결과와 구분한다.

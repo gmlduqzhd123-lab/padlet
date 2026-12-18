@@ -1,0 +1,260 @@
+// 저장: ZIP(큰 자료는 나눠 받기), 작업 이어하기 파일, 폴더에 직접 저장, 인쇄 · PDF.
+import {
+  documents,
+  finalize,
+  makeZip,
+  writeFolder,
+  totalBytes,
+  splitPlan,
+  makePartZip,
+  workFile,
+} from "./export.js?v=2026.12.18-3";
+import { safeName, friendly, sizeLabel } from "./security.js?v=2026.12.18-3";
+import { LIMITS } from "./config.js?v=2026.12.18-3";
+import { S } from "./ui-state.js?v=2026.12.18-3";
+import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-3";
+import {
+  orderedPosts,
+  options,
+  shownAuthor,
+  getExportBaseName,
+  checkSave,
+} from "./ui-view.js?v=2026.12.18-3";
+import { setBusy } from "./ui-project.js?v=2026.12.18-3";
+
+const SAVE_FAIL =
+  "저장하지 못했습니다. 화면의 자료는 그대로이니 다시 시도해 주세요. 계속되면 다른 저장 방법을 써 보세요.";
+// 나눠 받기 화면이 붙들고 있는 저장 목록(조각을 다 받을 때까지 같은 내용으로 만든다).
+let splitState = null;
+
+// 인쇄 · PDF 저장: 체크한 글의 정리본을 인쇄 전용 문서로 만든 뒤 브라우저 인쇄 창을 연다.
+// 원격 요청이나 파일 저장은 하지 않으며, PDF 저장 여부는 브라우저 인쇄 창에서 사용자가 정한다.
+function buildPrintDoc() {
+  const doc = $("printDoc");
+  doc.replaceChildren();
+  if (!S.project) return 0;
+  const posts = orderedPosts($("sortOrder").value).filter((p) => p.selected);
+  const opts = options();
+  const basis = "내보내기 파일 기준";
+  doc.append(
+    node("h1", $("exportName").value.trim() || "패들렛 글 모음"),
+    node("p", `${basis} · 게시물 ${posts.length}개`),
+  );
+  doc.lastChild.className = "print-basis";
+  for (const p of posts) {
+    const article = node("article");
+    const sectionName =
+      S.project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
+    const meta = [`섹션: ${sectionName}`];
+    if (opts.author)
+      meta.push(`작성자: ${shownAuthor(p) || "원본에 정보 없음"}`);
+    if (opts.date)
+      meta.push(`작성일: ${p.createdAtOriginal || "원본에 정보 없음"}`);
+    const metaP = node("p", meta.join(" · "));
+    metaP.className = "print-meta";
+    const body = node("div", p.bodyOrganized || "[본문 없음]");
+    body.className = "print-body";
+    article.append(node("h2", p.titleOriginal || "[제목 없음]"), metaP, body);
+    if (opts.comments && p.commentsPlain) {
+      const comments = node("div", "댓글:\n" + p.commentsPlain);
+      comments.className = "print-body print-comments";
+      article.append(comments);
+    }
+    const names = S.project.attachments
+      .filter((a) => a.postIds.includes(p.id))
+      .map((a) => a.originalName || a.reference);
+    if (names.length) {
+      const attach = node("p", "첨부: " + names.join(", "));
+      attach.className = "print-meta";
+      article.append(attach);
+    }
+    doc.append(article);
+  }
+  return posts.length;
+}
+$("printDocBtn").onclick = () => {
+  if (S.busy) return;
+  try {
+    checkSave();
+    buildPrintDoc();
+    text(
+      "saveResult",
+      "🖨️ 인쇄 창을 열었습니다. PDF로 남기려면 인쇄 창의 대상(프린터)에서 ‘PDF로 저장’을 고르세요. 실제 인쇄·저장 여부는 앱이 확인하지 못합니다.",
+    );
+    window.print();
+  } catch (e) {
+    text(
+      "saveResult",
+      friendly(e, "인쇄 문서를 만들지 못했습니다. 다시 시도해 주세요."),
+    );
+  }
+};
+// 브라우저 메뉴(Ctrl+P)로 인쇄해도 같은 문서가 나오게 한다.
+window.addEventListener("beforeprint", buildPrintDoc);
+window.addEventListener("afterprint", () => $("printDoc").replaceChildren());
+
+// 나눠 받기 화면을 지운다. changed가 참이면 선택·옵션이 바뀌어 지웠다는 것을 알린다.
+export function clearSplit(changed = false) {
+  if (!splitState) return;
+  splitState = null;
+  $("splitSave").hidden = true;
+  $("splitParts").replaceChildren();
+  if (changed)
+    text(
+      "saveResult",
+      "선택이나 옵션이 바뀌어 나눠 받기 목록을 지웠습니다. 다시 받으려면 [📦 ZIP 파일로 바로 다운로드]를 눌러 주세요.",
+    );
+}
+
+// 자료가 ZIP 하나의 한도를 넘으면 여러 ZIP으로 나눠 받게 한다. 조각은 누를 때마다 하나씩 만든다.
+function showSplit(files) {
+  const size = totalBytes(files);
+  const groups = splitPlan(S.project, S.assets, files, getExportBaseName());
+  splitState = { files, groups };
+  text(
+    "splitIntro",
+    `자료가 약 ${sizeLabel(size)}라서 ZIP 하나(${sizeLabel(LIMITS.zip)}까지)에 담을 수 없습니다. ZIP ${groups.length}개로 나눴으니 아래 버튼을 하나씩 눌러 모두 받아 주세요. 모두 같은 폴더에 풀면 하나의 정리 폴더가 됩니다. 글만 필요하면 1번만 받아도 됩니다.`,
+  );
+  $("splitParts").replaceChildren(
+    ...groups.map((g) => {
+      const item = node("li");
+      const label = `${g.part}/${groups.length} · ${g.kind} · 파일 ${g.count}개 · 약 ${sizeLabel(g.bytes)}`;
+      const button = node("button", `📦 ${label} 받기`);
+      button.type = "button";
+      button.className = "secondary sm-btn split-part";
+      button.dataset.part = String(g.part);
+      const state = node("span", "");
+      state.className = "split-part-state";
+      state.setAttribute("aria-live", "polite");
+      button.onclick = () => {
+        if (S.busy || !splitState) return;
+        setBusy(true);
+        try {
+          download(makePartZip(splitState.files, g), g.name, "application/zip");
+          state.textContent = `✅ '${g.name}' 다운로드 시작됨`;
+          text(
+            "saveResult",
+            `✅ ${g.part}/${groups.length}번 '${g.name}' 다운로드가 시작되었습니다. 나머지도 하나씩 받아 주세요. 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.`,
+          );
+        } catch (e) {
+          text("saveResult", friendly(e, SAVE_FAIL));
+        } finally {
+          setBusy(false);
+        }
+      };
+      item.append(button, state);
+      return item;
+    }),
+  );
+  $("splitSave").hidden = false;
+  text(
+    "saveResult",
+    `자료가 커서 ZIP ${groups.length}개로 나눴습니다. 아래 ‘나눠 받기’ 버튼을 하나씩 눌러 주세요. 아직 받은 파일은 없습니다.`,
+  );
+  $("splitSave").scrollIntoView({ block: "nearest" });
+}
+
+$("saveZip").onclick = () => {
+  if (S.busy) return;
+  setBusy(true);
+  try {
+    checkSave();
+    clearSplit();
+    const files = documents(S.project, S.assets, options());
+    if (totalBytes(files) > LIMITS.zip) {
+      showSplit(files);
+      return;
+    }
+    const records = [...files].map(([path, b]) => ({
+      path,
+      bytes: b.length,
+      status: "packed",
+      integrity: "not-checked",
+      hash: null,
+    }));
+    finalize(S.project, S.assets, files, records, "zip");
+    const name = getExportBaseName() + ".zip";
+    download(makeZip(files), name, "application/zip");
+    text(
+      "saveResult",
+      `✅ '${name}' 다운로드가 시작되었습니다. (포함된 파일 ${files.size}개) 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.`,
+    );
+  } catch (e) {
+    text("saveResult", friendly(e, SAVE_FAIL));
+  } finally {
+    setBusy(false);
+  }
+};
+
+// 작업 이어하기 파일: 지금 화면의 작업 상태를 파일 하나로 내려받는다. 브라우저에는 아무것도 남기지 않는다.
+$("saveWork").onclick = () => {
+  if (S.busy || !S.project) return;
+  setBusy(true);
+  try {
+    const custom = $("exportName").value.trim();
+    const name =
+      (custom ? safeName(custom) : "패들렛정리") + "_작업이어하기.json";
+    download(
+      workFile(
+        S.project,
+        S.assets,
+        {
+          exportName: custom,
+          author: $("showAuthor").checked,
+          date: $("showDate").checked,
+          comments: $("showComments").checked,
+          anonymize: $("anonymizeAuthors").checked,
+          sort: $("sortOrder").value,
+          pendingAssets: S.workAssets,
+        },
+        S.workHints,
+      ),
+      name,
+      "application/json",
+    );
+    const files = S.assets.length || S.workAssets.length;
+    text(
+      "saveResult",
+      `💾 '${name}' 다운로드가 시작되었습니다. 다음에 이 파일을 첫 화면의 ‘패들렛 게시물 파일 올리기’ 칸에 올리면 하던 곳부터 이어집니다.` +
+        (files
+          ? ` 첨부파일 ${files}개는 이 파일에 들어 있지 않으니 원래 첨부 ZIP·파일을 함께 보관해 두세요.`
+          : "") +
+        " 원문과 작성자 이름이 (이름 가리기를 켰어도) 그대로 들어 있으니 다른 사람과 공유하지 마세요. 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.",
+    );
+  } catch (e) {
+    text("saveResult", friendly(e, SAVE_FAIL));
+  } finally {
+    setBusy(false);
+  }
+};
+
+$("saveFolder").onclick = async () => {
+  if (S.busy) return;
+  setBusy(true);
+  try {
+    checkSave();
+    const parent = await window.showDirectoryPicker({ mode: "readwrite" });
+    text("saveResult", "⏳ 선택한 폴더 안에 새 정리 폴더를 만들고 있습니다…");
+    const folderName = getExportBaseName() + "_" + Date.now();
+    const result = await writeFolder(
+      parent,
+      folderName,
+      documents(S.project, S.assets, options()),
+      S.project,
+      S.assets,
+    );
+    text(
+      "saveResult",
+      `✅ '${parent.name}/${result.name}' 폴더에 파일 ${result.records.filter((r) => r.status === "saved").length}개를 저장했습니다!`,
+    );
+  } catch (e) {
+    text(
+      "saveResult",
+      e.name === "AbortError"
+        ? "폴더 선택이 취소되었습니다. 다시 선택하거나 위의 [📦 ZIP 파일로 바로 다운로드]를 눌러주세요."
+        : friendly(e, SAVE_FAIL),
+    );
+  } finally {
+    setBusy(false);
+  }
+};
