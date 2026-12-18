@@ -1,11 +1,11 @@
 // 결과 화면의 숫자 카드·안내 문구와 글 목록, 검색·필터·정렬·전체 선택.
-import { summary } from "./export.js?v=2026.12.18-5";
-import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-5";
-import { $, text, node, narrowLayout } from "./ui-dom.js?v=2026.12.18-5";
-import { orderedPosts } from "./ui-view.js?v=2026.12.18-5";
-import { renderDetail, discardEditOk } from "./ui-detail.js?v=2026.12.18-5";
-import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-5";
-import { refreshRoster } from "./ui-roster.js?v=2026.12.18-5";
+import { summary } from "./export.js?v=2026.12.18-6";
+import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-6";
+import { $, text, node, narrowLayout } from "./ui-dom.js?v=2026.12.18-6";
+import { orderedPosts } from "./ui-view.js?v=2026.12.18-6";
+import { renderDetail, discardEditOk } from "./ui-detail.js?v=2026.12.18-6";
+import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-6";
+import { refreshRoster } from "./ui-roster.js?v=2026.12.18-6";
 
 // 검색·필터·정렬 결과 전체(화면에 그리지 않은 글 포함). ‘보이는 글 선택’이 이 목록을 쓴다.
 let visiblePostIds = [];
@@ -46,13 +46,28 @@ $("filterToggle").onclick = () => {
   syncFilterToggle();
 };
 
-// 제출 현황에서 고른 ‘이 글만 보기’를 푼다.
+// 제출 현황·포트폴리오에서 고른 ‘이 글만 보기’를 푼다.
 $("onlyPostsClear").onclick = () => {
   S.onlyPosts = null;
   S.listLimit = LIST_PAGE;
   renderViewOnly();
   $("search").focus();
 };
+
+// 목록에 이 글들만 보이게 한다(제출 현황·포트폴리오의 ‘글 보기’). 다른 검색·필터는 풀어서 빠지는 글이 없게 한다.
+export function showOnlyPosts(label, ids) {
+  if (!ids.length || S.busy) return;
+  S.onlyPosts = { label, ids: new Set(ids) };
+  $("search").value = "";
+  $("sectionFilter").value = "";
+  $("typeFilter").value = "";
+  S.quickFilter = "all";
+  S.listLimit = LIST_PAGE;
+  if (!ids.includes(S.active) && discardEditOk()) S.active = ids[0];
+  renderViewOnly();
+  $("materials").scrollIntoView({ block: "start" });
+  $("onlyPostsClear").focus({ preventScroll: true });
+}
 
 // 검색·필터처럼 저장 내용은 그대로이고 보이는 목록만 바뀔 때 쓴다.
 export function renderViewOnly() {

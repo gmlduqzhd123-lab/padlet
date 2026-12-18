@@ -17,7 +17,7 @@ function stop(error) {
   failAll(error);
 }
 function start() {
-  const w = new Worker(new URL("./import-worker.js?v=2026.12.18-5", import.meta.url));
+  const w = new Worker(new URL("./import-worker.js?v=2026.12.18-6", import.meta.url));
   worker = w;
   ready = new Promise((resolve, reject) => {
     rejectReady = reject;

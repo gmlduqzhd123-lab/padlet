@@ -1,5 +1,5 @@
 // 가져오기: 게시물 파일 읽기, 열 연결, 첨부 추가, 이어하기 파일 되살리기, 끌어다 놓기.
-import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.18-5";
+import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.18-6";
 import {
   fields,
   suggest,
@@ -8,15 +8,16 @@ import {
   unusedColumns,
   applyWork,
   restoreLinks,
-} from "./local-import.js?v=2026.12.18-5";
-import { summary } from "./export.js?v=2026.12.18-5";
-import { friendly } from "./security.js?v=2026.12.18-5";
-import { LIMITS } from "./config.js?v=2026.12.18-5";
-import { S } from "./ui-state.js?v=2026.12.18-5";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-5";
-import { installProject, setBusy, placeImportControls } from "./ui-project.js?v=2026.12.18-5";
-import { render } from "./ui-list.js?v=2026.12.18-5";
-import { applyBook } from "./ui-book.js?v=2026.12.18-5";
+} from "./local-import.js?v=2026.12.18-6";
+import { summary } from "./export.js?v=2026.12.18-6";
+import { friendly } from "./security.js?v=2026.12.18-6";
+import { LIMITS } from "./config.js?v=2026.12.18-6";
+import { S } from "./ui-state.js?v=2026.12.18-6";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-6";
+import { installProject, setBusy, placeImportControls } from "./ui-project.js?v=2026.12.18-6";
+import { render } from "./ui-list.js?v=2026.12.18-6";
+import { applyBook } from "./ui-book.js?v=2026.12.18-6";
+import { applyFolio } from "./ui-folio.js?v=2026.12.18-6";
 
 let autoImportTimer = null;
 export function cancelAutoImport() {
@@ -326,6 +327,7 @@ function resumeWork(work, resumed) {
   $("sortOrder").value = work.options.sort;
   if (work.exportName) $("exportName").value = work.exportName;
   applyBook(work.book);
+  applyFolio(work.folio);
   render();
   const when = work.savedAt
     ? ` (${new Date(work.savedAt).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" })} 저장)`

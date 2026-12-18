@@ -1,5 +1,5 @@
 /* =========================================================
-   인쇄 · PDF 저장 전용 문서. 보통 인쇄 문서(.print-doc)와 문집(.print-doc.book-doc).
+   인쇄 · PDF 저장 전용 문서. 보통 인쇄 문서(.print-doc), 문집(.print-doc.book-doc), 학생별 포트폴리오(.print-doc.folio-doc).
    ========================================================= */
 
 /* 인쇄 · PDF 저장 전용 문서 */
@@ -12,6 +12,8 @@
     display: none !important;
   }
 
+  /* 인쇄 창에서 ‘배경 그래픽’을 켜도 화면의 바탕색이 종이에 찍히지 않게 한다. */
+  html,
   body {
     background: #fff;
   }
@@ -237,5 +239,105 @@
 
   .book-doc.book-break-post .book-piece {
     margin-bottom: 0;
+  }
+}
+
+/* 학생별 포트폴리오: 학생마다 새 쪽에서 시작한다. 학생별로 따로 나눠 줄 수 있게 쪽 번호는 찍지 않는다. */
+@page folio {
+  margin: 18mm 17mm 20mm;
+}
+
+@media print {
+  .print-doc.folio-doc {
+    page: folio;
+    font-size: 11.5pt;
+    line-height: 1.75;
+  }
+
+  .folio-doc h1,
+  .folio-doc h2 {
+    color: #000;
+  }
+
+  .folio-doc .folio-student {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .folio-doc .folio-student + .folio-student {
+    break-before: page;
+  }
+
+  .folio-doc .folio-kicker {
+    margin: 0;
+    font-size: 10pt;
+    color: #333;
+  }
+
+  .folio-doc h1 {
+    margin: 0;
+    font-size: 22pt;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .folio-doc .folio-count {
+    margin: 1mm 0 7mm;
+    padding-bottom: 3mm;
+    border-bottom: 2px solid #000;
+    font-size: 10pt;
+    color: #333;
+  }
+
+  .folio-doc .folio-piece {
+    margin: 0 0 9mm;
+    padding: 0;
+    border: 0;
+  }
+
+  .folio-doc .folio-piece h2 {
+    margin: 0 0 1mm;
+    font-size: 1.2em;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    break-after: avoid;
+  }
+
+  .folio-doc .folio-meta {
+    margin: 0 0 3mm;
+    font-size: 0.88em;
+    color: #333;
+    overflow-wrap: anywhere;
+  }
+
+  .folio-doc .folio-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .folio-doc .folio-files {
+    margin: 3mm 0 0;
+  }
+
+  .folio-doc .folio-figure {
+    margin: 4mm 0;
+    text-align: center;
+    break-inside: avoid;
+  }
+
+  .folio-doc .folio-figure img {
+    max-width: 100%;
+    max-height: 105mm;
+  }
+
+  .folio-doc .folio-comments {
+    margin-top: 3mm;
+    padding-top: 2mm;
+    border-top: 1px dotted #999;
+    font-size: 0.88em;
   }
 }

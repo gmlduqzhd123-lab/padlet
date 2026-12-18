@@ -6,18 +6,21 @@
 //   ui-docs    모아보기·파일 미리 보기 ui-save    ZIP·이어하기·폴더·인쇄
 //   ui-roster  제출 현황(명단 대조). 계산은 roster.js
 //   ui-book    문집 만들기(표지·차례가 있는 인쇄 문서). 계산은 book.js
-import { initRewritePrep } from "./rewrite-ui.js?v=2026.12.18-5";
-import { S } from "./ui-state.js?v=2026.12.18-5";
-import { $ } from "./ui-dom.js?v=2026.12.18-5";
-import "./ui-project.js?v=2026.12.18-5";
-import "./ui-import.js?v=2026.12.18-5";
-import "./ui-sample.js?v=2026.12.18-5";
-import "./ui-list.js?v=2026.12.18-5";
-import "./ui-detail.js?v=2026.12.18-5";
-import "./ui-docs.js?v=2026.12.18-5";
-import "./ui-save.js?v=2026.12.18-5";
-import "./ui-roster.js?v=2026.12.18-5";
-import "./ui-book.js?v=2026.12.18-5";
+//   ui-folio   학생별 포트폴리오(학생별 인쇄 쪽·파일 묶음). 계산은 folio.js
+//   ui-print   문집·포트폴리오가 함께 쓰는 인쇄 문서 절차
+import { initRewritePrep } from "./rewrite-ui.js?v=2026.12.18-6";
+import { S } from "./ui-state.js?v=2026.12.18-6";
+import { $ } from "./ui-dom.js?v=2026.12.18-6";
+import "./ui-project.js?v=2026.12.18-6";
+import "./ui-import.js?v=2026.12.18-6";
+import "./ui-sample.js?v=2026.12.18-6";
+import "./ui-list.js?v=2026.12.18-6";
+import "./ui-detail.js?v=2026.12.18-6";
+import "./ui-docs.js?v=2026.12.18-6";
+import "./ui-save.js?v=2026.12.18-6";
+import "./ui-roster.js?v=2026.12.18-6";
+import "./ui-book.js?v=2026.12.18-6";
+import "./ui-folio.js?v=2026.12.18-6";
 
 initRewritePrep({
   getProject: () => S.project,

@@ -483,3 +483,27 @@ body.has-project .rewrite-drawer {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── 학생별 포트폴리오 ── */
+.folio-note:empty {
+  display: none;
+}
+.folio-note {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+}
+.folio-list {
+  max-height: 420px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+}
+.folio-list:empty {
+  display: none;
+}
+.folio-list small {
+  color: var(--text-muted);
+}
+.folio-list .folio-more {
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
