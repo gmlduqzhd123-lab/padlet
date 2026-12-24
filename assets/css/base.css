@@ -649,6 +649,21 @@ footer .copyright {
   }
 }
 
+/* 기기에서 ‘동작 줄이기’를 켠 사람에게는 부드러운 스크롤과 전환 효과를 쓰지 않는다. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
 /* 예상하지 못한 오류 안내 띠 */
 .app-error {
   position: sticky;
@@ -700,12 +715,11 @@ footer .copyright {
   flex: 0 0 auto;
 }
 
-/* 화면 하단 버전 표시 */
+/* 화면 하단 버전 표시. 흐리게(opacity) 하지 않는다: 바닥 쪽 배경이 더 어두워 흐린 글색 그대로여야 대비 4.5:1을 넘는다. */
 #appVersion {
   display: block;
   margin-top: 4px;
   font-size: 13px;
-  opacity: 0.75;
 }
 
 @media (max-width: 760px) {
@@ -723,7 +737,6 @@ footer .copyright {
   display: block;
   margin-top: 4px;
   font-size: 13px;
-  opacity: 0.85;
 }
 
 .offline-status:empty {

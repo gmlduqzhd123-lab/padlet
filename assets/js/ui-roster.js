@@ -56,6 +56,11 @@ export function resetRoster() {
   $("rosterDrawer").open = false;
   text("rosterStatus", "");
   text("rosterBrief", "");
+  // 숨긴 결과에도 학생 이름이 남지 않게 표·안 낸 학생·표기 확인 목록을 비운다.
+  text("rosterCounts", "");
+  $("rosterMissing").replaceChildren();
+  $("rosterReview").replaceChildren();
+  $("rosterRows").replaceChildren();
 }
 
 function viewButton(label, ids, name) {

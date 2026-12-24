@@ -43,17 +43,62 @@ export function discardEditOk() {
   return true;
 }
 
+// 지금 열려 있는 글의 목록 쪽 제목 버튼.
+function activePostButton() {
+  return [...$("posts").children]
+    .find((item) => item.dataset.postId === S.active)
+    ?.querySelector("button");
+}
+
 export function closeDetail(restoreFocus) {
   if (restoreFocus && !discardEditOk()) return;
   const wasOpen = S.detailOpen;
   S.detailOpen = false;
   $("detail").classList.remove("open");
   document.body.classList.remove("detail-open");
-  if (restoreFocus && wasOpen)
-    [...$("posts").children]
-      .find((item) => item.dataset.postId === S.active)
-      ?.querySelector("button")
-      ?.focus();
+  if (restoreFocus && wasOpen) activePostButton()?.focus();
+}
+
+// 글을 열었을 때 포커스를 상세로 옮긴다.
+// 좁은 화면에서는 상세가 전체 화면으로 열리므로 닫기 버튼(‘← 목록으로’)으로 옮긴다.
+// 넓은 화면(목록과 상세가 나란함)에서는 상세 상자 자체가 포커스를 받고(tabindex -1, 이름은 글 제목), 다음 Tab이 상세 안의 첫 버튼으로 이어진다.
+// 뒤에 남은 글 수십 편을 Tab으로 지나지 않고도 바로 상세의 버튼에 닿는다.
+// byPointer: 마우스·손가락으로 눌렀을 때는 화면을 움직이지 않는다. 키보드로 열었을 때는 상세가 화면 밖이면 보이게 옮기고,
+// 열었던 글로 돌아가는 ‘← 목록으로’ 버튼도 보여 준다(list-detail.css의 #detail.by-keys).
+export function focusDetail(byPointer) {
+  const wide = !narrowLayout();
+  $("detail").classList.toggle("by-keys", wide && !byPointer);
+  if (wide) $("detail").focus({ preventScroll: byPointer });
+  else $("detail").querySelector(".detail-back")?.focus();
+}
+
+// 넓은 화면에서 상세를 두고 목록으로 돌아간다: 열었던 글의 제목 버튼으로 포커스만 옮긴다.
+// 상세는 옆에 그대로 있고 고치던 글도 지우지 않는다. 그 글이 지금 목록에 없으면(필터로 빠짐) 목록 제목으로 간다.
+function backToList() {
+  (activePostButton() || $("materialsTitle")).focus();
+}
+
+// 처리 중(S.busy)에 목록·상세가 다시 그려지면 새로 만든 조작부가 풀린 채로 나온다. 같은 방식으로 다시 잠근다.
+// setBusy(false)가 wasDisabled 기록을 보고 원래대로 풀어 준다.
+export function lockWhileBusy(container) {
+  if (!S.busy) return;
+  for (const control of container.querySelectorAll("input, button, select, textarea")) {
+    if (control.dataset.wasDisabled === undefined) control.dataset.wasDisabled = String(control.disabled);
+    control.disabled = true;
+  }
+}
+
+// 처음으로 돌아갈 때: 숨겨진 상세에도 이전 자료의 글과 이름이 남지 않게 처음 모습으로 되돌린다.
+export function clearDetail() {
+  clearDetailBlobs();
+  const empty = node("p", "👈 왼쪽에서 게시물을 클릭하면 내용을 볼 수 있습니다.");
+  empty.className = "empty-detail";
+  $("detail").replaceChildren(empty);
+  $("detail").setAttribute("aria-label", "글 상세");
+  $("detail").classList.remove("by-keys");
+  if ($("imageDialog").open) $("imageDialog").close();
+  $("imageDialogImg").alt = "";
+  text("imageDialogName", "");
 }
 
 // 앱이 그려도 되는 그림 형식. SVG·HTML은 실행될 수 있어 그리지 않는다.
@@ -77,12 +122,13 @@ export function renderDetail() {
   $("detail").replaceChildren();
   $("detail").classList.toggle("open", S.detailOpen && !!p);
   document.body.classList.toggle("detail-open", S.detailOpen && !!p);
+  $("detail").setAttribute("aria-label", p ? `글 상세: ${p.titleOriginal || "[제목 없음]"}` : "글 상세");
   if (!p) return;
 
   const back = node("button", "← 목록으로");
   back.type = "button";
   back.className = "secondary sm-btn detail-back";
-  back.onclick = () => closeDetail(true);
+  back.onclick = () => (narrowLayout() ? closeDetail(true) : backToList());
   $("detail").append(back);
 
   const sectionName =
@@ -376,10 +422,21 @@ export function renderDetail() {
     }
     $("detail").append(d);
   }
+  lockWhileBusy($("detail"));
 }
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.detailOpen && narrowLayout()) closeDetail(true);
+  // 한글 입력을 조합하는 중의 Escape는 조합 취소다.
+  if (e.key !== "Escape" || e.isComposing) return;
+  // 그림 크게 보기 같은 대화상자가 열려 있으면 Escape는 그 대화상자만 닫는다. 뒤의 글 상세는 그대로 둔다.
+  if (document.querySelector("dialog[open]")) return;
+  if (narrowLayout()) {
+    if (S.detailOpen) closeDetail(true);
+    return;
+  }
+  // 넓은 화면: 상세 안에서 Escape를 누르면 열었던 글의 제목 버튼으로 돌아간다.
+  // 선택 상자에서의 Escape는 펼친 목록을 닫는 데 쓰이므로 건드리지 않는다.
+  if ($("detail").contains(document.activeElement) && e.target.tagName !== "SELECT") backToList();
 });
 
 $("imageDialog").addEventListener("close", () => {

@@ -1,9 +1,9 @@
 // 결과 화면의 숫자 카드·안내 문구와 글 목록, 검색·필터·정렬·전체 선택.
 import { summary } from "./export.js?v=2026.12.18-9";
 import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-9";
-import { $, text, node, narrowLayout } from "./ui-dom.js?v=2026.12.18-9";
+import { $, text, node } from "./ui-dom.js?v=2026.12.18-9";
 import { orderedPosts, orderNote } from "./ui-view.js?v=2026.12.18-9";
-import { renderDetail, discardEditOk } from "./ui-detail.js?v=2026.12.18-9";
+import { renderDetail, discardEditOk, focusDetail, lockWhileBusy } from "./ui-detail.js?v=2026.12.18-9";
 import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-9";
 import { refreshRoster } from "./ui-roster.js?v=2026.12.18-9";
 
@@ -11,10 +11,27 @@ import { refreshRoster } from "./ui-roster.js?v=2026.12.18-9";
 let visiblePostIds = [];
 let searchTimer = null;
 
+// 멀리 건너뛸 때 쓴다. html에 scroll-behavior: smooth가 걸려 있어 그냥 옮기면 긴 목록을 1초 넘게 흘려 보여 준다.
+// 옮기는 동안만 그 설정을 꺼서 바로 가게 한다(behavior: "instant"를 모르는 브라우저에서도 같게 동작한다).
+export function scrollNow(move) {
+  const root = document.documentElement;
+  const before = root.style.scrollBehavior;
+  root.style.scrollBehavior = "auto";
+  // 바꾼 설정이 바로 적용되도록 계산된 값을 한 번 읽는다. 크롬은 맨 위(0, 0)로 옮길 때 스타일을 다시 계산하지 않아,
+  // 이 줄이 없으면 예전 값(smooth)으로 움직인다.
+  window.getComputedStyle(root).getPropertyValue("scroll-behavior");
+  try {
+    move();
+  } finally {
+    root.style.scrollBehavior = before;
+  }
+}
+
 // Dashboard Summary Card Click Quick Filters
 for (const card of document.querySelectorAll(".metric-card")) {
   card.addEventListener("click", () => {
-    if (!S.project) return;
+    // 저장·가져오기 처리 중에는 목록을 다시 그리지 않는다(잠가 둔 체크 칸이 풀린 채 새로 그려지지 않게).
+    if (!S.project || S.busy) return;
     const mode = card.dataset.quickFilter || "all";
     S.quickFilter = mode;
     if (mode === "unresolved") {
@@ -48,6 +65,7 @@ $("filterToggle").onclick = () => {
 
 // 제출 현황·포트폴리오에서 고른 ‘이 글만 보기’를 푼다.
 $("onlyPostsClear").onclick = () => {
+  if (S.busy) return;
   S.onlyPosts = null;
   S.listLimit = LIST_PAGE;
   renderViewOnly();
@@ -65,7 +83,7 @@ export function showOnlyPosts(label, ids) {
   S.listLimit = LIST_PAGE;
   if (!ids.includes(S.active) && discardEditOk()) S.active = ids[0];
   renderViewOnly();
-  $("materials").scrollIntoView({ block: "start" });
+  scrollNow(() => $("materials").scrollIntoView({ block: "start" }));
   $("onlyPostsClear").focus({ preventScroll: true });
 }
 
@@ -135,6 +153,8 @@ export function renderSummary() {
       ? cardMode === "unresolved"
       : S.quickFilter === cardMode;
     card.classList.toggle("active", isActive);
+    // 고른 카드는 색으로만 표시하지 않고 ‘눌림’ 상태로도 알린다(화면 낭독기·고대비 모드).
+    card.setAttribute("aria-pressed", String(isActive));
   }
 
   text(
@@ -269,15 +289,18 @@ function renderList() {
 
     const b = node("button", p.titleOriginal || "[제목 없음]");
     b.type = "button";
-    b.onclick = () => {
+    b.onclick = (e) => {
       if (S.active !== p.id && !discardEditOk()) return;
+      const another = S.active !== p.id;
       S.active = p.id;
       for (const item of $("posts").children) item.classList.remove("active");
       card.classList.add("active");
       S.detailOpen = true;
       renderDetail();
-      // 좁은 화면에서는 상세가 전체 화면으로 열리므로 닫기 버튼으로 포커스를 옮긴다.
-      if (narrowLayout()) $("detail").querySelector(".detail-back")?.focus();
+      // 다른 글을 열면 상세는 처음부터 보여 준다.
+      if (another) $("detail").scrollTop = 0;
+      // 포커스를 상세로 옮긴다. 키보드로 열었는지(e.detail === 0) 마우스·손가락으로 눌렀는지에 따라 다르게 다룬다.
+      focusDetail(e.detail > 0);
     };
 
     const attachStatus = hasUnresolved
@@ -333,6 +356,26 @@ function renderList() {
   const filtered = visible !== total;
   text("selectAll", filtered ? `보이는 ${visible}개 선택` : "전체 선택");
   text("selectNone", filtered ? `보이는 ${visible}개 해제` : "전체 해제");
+  // 처리 중에 다시 그려졌다면 새로 만든 체크 칸·버튼도 잠근다(처리가 끝나면 함께 풀린다).
+  lockWhileBusy(list);
+}
+
+// 처음으로 돌아갈 때: 숨겨진 목록에도 이전 자료의 글과 이름이 남지 않게 처음 모습으로 되돌린다.
+export function clearList() {
+  visiblePostIds = [];
+  clearTimeout(searchTimer);
+  const empty = node("p", "게시물이 없습니다.");
+  empty.className = "empty-state";
+  $("posts").replaceChildren(empty);
+  $("onlyPostsBar").hidden = true;
+  text("onlyPostsLabel", "");
+  text("selectAll", "전체 선택");
+  text("selectNone", "전체 해제");
+  for (const card of document.querySelectorAll(".metric-card")) {
+    const first = card.dataset.quickFilter === "all";
+    card.classList.toggle("active", first);
+    card.setAttribute("aria-pressed", String(first));
+  }
 }
 
 for (const id of [

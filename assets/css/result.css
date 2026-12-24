@@ -142,6 +142,23 @@
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
+/* 고대비(강제 색) 모드에서는 배경색·그림자가 사라지므로 고른 카드를 안쪽 테두리로 표시한다.
+   outline은 키보드 포커스 표시가 쓰므로(고른 카드에 포커스가 가도 둘 다 보여야 한다) 카드 위에 얹은 틀로 그린다. */
+@media (forced-colors: active) {
+  .metric-card {
+    position: relative;
+  }
+
+  .metric-card.active::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 3px solid Highlight;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+}
+
 .metric-label {
   font-size: 14px;
   font-weight: 700;
@@ -529,9 +546,31 @@
   display: contents;
 }
 
+/* 선택 상자 셋이 한 줄에 끼면 ‘📂 모든 섹션(모둠)’ 글자가 잘린다(태블릿은 글자 16px + 화살표 자리).
+   처음 보이는 글자가 다 들어가는 너비를 지키고, 자리가 모자라면 뒤쪽 상자가 ‘전체 선택/해제’ 줄로 내려간다. */
+@media (min-width: 761px) {
+  .filter-select {
+    min-width: 160px;
+  }
+
+  .filter-more > .filter-select:first-child {
+    min-width: 176px;
+  }
+}
+
+/* 검색 칸이 좁아져 안내 글자가 다 안 들어갈 때는 중간에서 뚝 끊지 않고 말줄임표로 줄인다. */
+.filter-search input {
+  text-overflow: ellipsis;
+}
+
 @media (min-width: 761px) and (max-width: 1024px) {
   .metric-card {
     padding: 10px 12px;
+  }
+
+  /* 아랫줄로 내려간 상자가 줄 전체로 늘어나지 않게 한다. */
+  .filter-select {
+    max-width: 320px;
   }
 }
 
