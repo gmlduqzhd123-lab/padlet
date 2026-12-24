@@ -1,6 +1,7 @@
 // 개발용 도구(앱 실행에는 필요 없음). 배포 전에 버전을 한 번에 바꾼다.
-//   node tools/set-version.cjs 2026.12.17      ← 새 버전으로 바꾸기
+//   node tools/set-version.cjs 2026.12.17      ← 새 버전으로 바꾸기(같은 날 두 번째부터 2026.12.17-2)
 //   node tools/set-version.cjs --check          ← 모든 주소가 같은 버전을 쓰는지 검사만
+// 그 밖의 인자(--chekc 같은 오타, --help, 날짜 꼴이 아닌 값)는 사용법만 보여 주고 파일을 건드리지 않는다.
 // 브라우저가 옛 파일과 새 파일을 섞어 쓰지 않도록, 앱 파일 주소 끝의 ?v= 값과
 // 화면 하단 버전 표시, config.js의 APP_VERSION을 같은 값으로 맞춘다.
 const fs = require("fs"),
@@ -19,6 +20,25 @@ const HTML_REF = /(\.\/assets\/(?:js|css)\/[\w-]+\.(?:js|css))(\?v=[\w.-]+)?/g;
 const swFile = path.join(root, "sw.js");
 const SW_VERSION = /const VERSION = "([\w.-]*)";/;
 
+// 버전은 날짜 꼴(연.월.일, 같은 날 두 번째부터 -2, -3 …)만 받는다. 달력에 없는 날짜(12.81 같은 오타)도 거른다.
+const VERSION_FORM = /^(\d{4})\.(\d{2})\.(\d{2})(?:-(\d+))?$/;
+function parseVersion(text) {
+  const m = VERSION_FORM.exec(String(text));
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day)
+    return null;
+  return [year, month, day, m[4] === undefined ? 0 : Number(m[4])];
+}
+// 두 버전의 앞뒤: a가 뒤(새것)면 양수, 같으면 0, 앞이면 음수. 날짜를 먼저 보고 그다음 -n을 본다.
+function compareVersions(a, b) {
+  const x = parseVersion(a),
+    y = parseVersion(b);
+  if (!x || !y) throw Error("버전 형식이 아닙니다: " + (x ? b : a));
+  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  return 0;
+}
 function current() {
   const m = read(path.join(jsDir, "config.js")).match(
     /APP_VERSION = "([\w.-]+)"/,
@@ -51,7 +71,7 @@ function check() {
   return { version, bad, count: collect().length };
 }
 function set(version) {
-  if (!/^[\w.-]+$/.test(version)) throw Error("버전에는 글자·숫자·점·줄표만 씁니다.");
+  if (!parseVersion(version)) throw Error("버전은 연.월.일 꼴이어야 합니다(예: 2026.12.24 또는 2026.12.24-2).");
   for (const file of modules) {
     let s = read(file);
     if (file.endsWith("config.js"))
@@ -83,14 +103,27 @@ function shell() {
   const list = src.slice(src.indexOf("const SHELL = ["), src.indexOf("];", src.indexOf("const SHELL = [")));
   return [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 }
-module.exports = { check, shell };
+module.exports = { check, shell, parseVersion, compareVersions };
 if (require.main === module) {
-  const arg = process.argv[2];
-  if (!arg) {
-    console.error("사용법: node tools/set-version.cjs <버전> | --check");
+  const args = process.argv.slice(2);
+  const arg = args[0];
+  // 검사만 하려다 낸 오타가 버전으로 읽혀 앱 파일 전체를 다시 쓰는 일이 없도록, 아는 꼴만 받는다.
+  if (args.length !== 1 || (arg !== "--check" && !parseVersion(arg))) {
+    if (args.length === 1)
+      console.error(`'${arg}'은(는) 버전으로 쓸 수 없습니다. 파일은 바꾸지 않았습니다.`);
+    console.error(
+      "사용법: node tools/set-version.cjs <버전> | --check\n" +
+        "  버전은 연.월.일 꼴입니다. 예: 2026.12.24, 같은 날 두 번째부터 2026.12.24-2",
+    );
     process.exit(1);
   }
-  if (arg !== "--check") set(arg);
+  if (arg !== "--check") {
+    // 막지는 않고 알려만 준다(되돌리려고 일부러 낮추는 경우도 있다). 올릴 때 이전보다 뒤인지는 CI가 본다.
+    const before = current();
+    if (parseVersion(before) && compareVersions(arg, before) <= 0)
+      console.error(`주의: 새 버전 ${arg}이(가) 지금 버전 ${before}보다 뒤가 아닙니다. 배포하려면 더 뒤의 버전이어야 합니다.`);
+    set(arg);
+  }
   const result = check();
   for (const x of result.bad)
     console.error(`버전 불일치: ${path.basename(x.file)} · ${x.ref} · '${x.v}'`);

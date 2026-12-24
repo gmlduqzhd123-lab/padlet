@@ -307,7 +307,7 @@
 
 ## 날짜 표기 없이 적힌 기록
 
-- 최신 로컬 수정 검수: [docs/archive/T02_FIX_REPORT.md](docs/archive/T02_FIX_REPORT.md).
+- 최신 로컬 수정 검수: [docs/archive/T02_FIX_REPORT.md](archive/T02_FIX_REPORT.md).
 - 첨부정보/원본 미확인 상태, 키 재사용·연결 해제, 원격 실패 사유, 로컬 첨부 추가 및 기존 가져오기/저장 회귀를 이번에 다시 실행했다.
 - 과거 Pages PASS는 최신 수정 배포/실계정 API 검증을 뜻하지 않는다.
 
@@ -322,16 +322,16 @@
 - 2026-10-09 연결 안내 회귀: 주소 확인/키 미입력 시 원격 요청 0, API 패널 펼침·키 포커스, 실제 요청 후 현재 출처 한정 성공 또는 공급자 오류 표시를 가상 API로 검수했다.
 - 27개 API mock/39개 로컬 PASS.
 - 실제 연결은 NOT_RUN.
-- [기록](docs/archive/CONNECTION_UX_REPORT.md).
+- [기록](archive/CONNECTION_UX_REPORT.md).
 
 ## 날짜 표기 없이 적힌 기록
 
-- T-02 후속 구현/검수는 [docs/archive/T02_REPORT.md](docs/archive/T02_REPORT.md)를 참고한다.
+- T-02 후속 구현/검수는 [docs/archive/T02_REPORT.md](archive/T02_REPORT.md)를 참고한다.
 - 로컬 39개와 API 가상 24개 통과를 실제 패들렛 계정/호스트 검증으로 해석하지 않는다.
 - AC-19는 NOT_RUN이다.
 
 ## 날짜 표기 없이 적힌 기록
 
-- 2026-10-08 T-00/T-01 실행 기록은 [docs/archive/TEST_REPORT.md](docs/archive/TEST_REPORT.md)와 [docs/archive/FEASIBILITY.md](docs/archive/FEASIBILITY.md)를 참고한다.
+- 2026-10-08 T-00/T-01 실행 기록은 [docs/archive/TEST_REPORT.md](archive/TEST_REPORT.md)와 [docs/archive/FEASIBILITY.md](archive/FEASIBILITY.md)를 참고한다.
 - 아래 표는 기대 기준이며 전체 PASS 선언이 아니다.
 - 실제 Pages/API/OS 폴더 검수는 NOT_RUN이고 mock 결과와 구분한다.
