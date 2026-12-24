@@ -130,7 +130,7 @@ const server = http.createServer((req, res) => {
     // 3) 옵션을 펼치면 고를 수 있고, 접힌 제목 줄이 지금 설정을 그대로 알려 준다.
     await phone.locator("#saveOptions > summary").click();
     await phone.locator("#showAuthor").uncheck();
-    assert.equal(await text(phone, "saveOptionsSummary"), "작성자 숨김 · 작성일 표시");
+    assert.equal(await text(phone, "saveOptionsSummary"), "글모음 작성자 줄 숨김 · 작성일 표시");
     await phone.locator("#showAuthor").check();
     await phone.locator("#showDate").uncheck();
     await phone.locator("#anonymizeAuthors").check();

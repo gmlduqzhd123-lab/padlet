@@ -26,6 +26,8 @@ import { folioState } from "./ui-folio.js?v=2026.12.18-9";
 
 const SAVE_FAIL =
   "저장하지 못했습니다. 화면의 자료는 그대로이니 다시 시도해 주세요. 계속되면 다른 저장 방법을 써 보세요.";
+// 안내문에서 가리키는 ZIP 받기 버튼의 이름(index.html의 #saveZip과 같아야 한다).
+const ZIP_BUTTON = "[📦 ZIP 파일로 받기]";
 // 나눠 받기 화면이 붙들고 있는 저장 목록(조각을 다 받을 때까지 같은 내용으로 만든다).
 let splitState = null;
 
@@ -36,20 +38,27 @@ let splitState = null;
 export function printModel() {
   const posts = orderedPosts($("sortOrder").value).filter((p) => p.selected);
   const opts = options();
+  // 글마다 섹션·첨부 목록 전체를 다시 훑지 않도록 한 번만 색인해 둔다(결과는 같다).
+  const sectionNames = new Map();
+  for (const s of S.project.sections)
+    if (!sectionNames.has(s.id)) sectionNames.set(s.id, s.name);
+  const attachNames = new Map();
+  for (const a of S.project.attachments)
+    for (const id of new Set(a.postIds)) {
+      if (!attachNames.has(id)) attachNames.set(id, []);
+      attachNames.get(id).push(a.originalName || a.reference);
+    }
   return {
     title: $("exportName").value.trim() || "패들렛 글 모음",
     basis: `내보내기 파일 기준 · 게시물 ${posts.length}개`,
     pieces: posts.map((p) => {
-      const sectionName =
-        S.project.sections.find((s) => s.id === p.sectionId)?.name || "섹션 없음";
+      const sectionName = sectionNames.get(p.sectionId) || "섹션 없음";
       const meta = [`섹션: ${sectionName}`];
       if (opts.author)
         meta.push(`작성자: ${shownAuthor(p) || "원본에 정보 없음"}`);
       if (opts.date)
         meta.push(`작성일: ${p.createdAtOriginal || "원본에 정보 없음"}`);
-      const names = S.project.attachments
-        .filter((a) => a.postIds.includes(p.id))
-        .map((a) => a.originalName || a.reference);
+      const names = attachNames.get(p.id) || [];
       return {
         title: p.titleOriginal || "[제목 없음]",
         meta: meta.join(" · "),
@@ -125,7 +134,7 @@ export function clearSplit(changed = false) {
   if (changed)
     text(
       "saveResult",
-      "선택이나 옵션이 바뀌어 나눠 받기 목록을 지웠습니다. 다시 받으려면 [📦 ZIP 파일로 바로 다운로드]를 눌러 주세요.",
+      `선택이나 옵션이 바뀌어 나눠 받기 목록을 지웠습니다. 다시 받으려면 ${ZIP_BUTTON}를 눌러 주세요.`,
     );
 }
 
@@ -253,6 +262,30 @@ $("saveWork").onclick = () => {
   }
 };
 
+// 폴더 저장 결과 문구. 스트림을 닫은 것까지 확인한 파일만 ‘저장’으로 세고,
+// 하나라도 쓰지 못했으면 초록 체크 대신 몇 개를 못 썼는지와 어떤 파일인지를 먼저 말한다.
+// result는 export.js writeFolder가 돌려준 값이다.
+const FAILED_SHOWN = 3;
+function folderSaveMessage(parentName, result) {
+  const where = `'${parentName}/${result.name}'`;
+  const failed = result.failed.length;
+  if (!failed)
+    return `✅ ${where} 폴더에 파일 ${result.saved}개를 저장했습니다!`;
+  const examples =
+    result.failed.slice(0, FAILED_SHOWN).join(", ") +
+    (failed > FAILED_SHOWN ? ` 외 ${failed - FAILED_SHOWN}개` : "");
+  const retry = `폴더의 쓰기 권한과 디스크 여유 공간을 확인한 뒤 다시 저장하거나 위의 ${ZIP_BUTTON}를 이용해 주세요. 화면의 자료는 그대로입니다.`;
+  if (!result.saved)
+    return `⚠️ ${where} 폴더는 만들었지만 파일을 하나도 저장하지 못했습니다(${failed}개 모두 쓰기 실패).\n${retry}`;
+  const list =
+    result.listed === failed
+      ? "저장하지 못한 파일의 목록은 폴더 안 ‘00_안내와목록/미확보자료.csv’의 ‘쓰기 실패’ 줄에도 적어 두었습니다."
+      : result.listed
+        ? `이 가운데 ${result.listed}개는 폴더 안 ‘00_안내와목록/미확보자료.csv’의 ‘쓰기 실패’ 줄에 적어 두었습니다.`
+        : "폴더 안의 목록 파일(00_안내와목록/미확보자료.csv)에는 적지 못했습니다.";
+  return `⚠️ ${where} 폴더에 파일 ${result.saved}개를 저장했지만 ${failed}개는 저장하지 못했습니다.\n저장하지 못한 파일: ${examples}\n${list}\n${retry}`;
+}
+
 $("saveFolder").onclick = async () => {
   if (S.busy) return;
   setBusy(true);
@@ -268,15 +301,12 @@ $("saveFolder").onclick = async () => {
       S.project,
       S.assets,
     );
-    text(
-      "saveResult",
-      `✅ '${parent.name}/${result.name}' 폴더에 파일 ${result.records.filter((r) => r.status === "saved").length}개를 저장했습니다!`,
-    );
+    text("saveResult", folderSaveMessage(parent.name, result));
   } catch (e) {
     text(
       "saveResult",
       e.name === "AbortError"
-        ? "폴더 선택이 취소되었습니다. 다시 선택하거나 위의 [📦 ZIP 파일로 바로 다운로드]를 눌러주세요."
+        ? `폴더 선택이 취소되었습니다. 다시 선택하거나 위의 ${ZIP_BUTTON}를 눌러주세요.`
         : friendly(e, SAVE_FAIL),
     );
   } finally {

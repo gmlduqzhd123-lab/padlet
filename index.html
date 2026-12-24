@@ -229,11 +229,11 @@
                 <input id="exportName" type="text" placeholder="예: 5학년1반_독서기록장" />
               </div>
               <div class="result-main-buttons">
-                <button id="saveZip" class="primary-btn lg-btn" type="button">📦 ZIP 파일로 바로 다운로드</button>
+                <button id="saveZip" class="primary-btn lg-btn" type="button">📦 ZIP 파일로 받기</button>
                 <button id="quickCopyAll" class="secondary lg-btn" type="button">📋 전체 글 한 번에 복사</button>
                 <button id="printDocBtn" class="secondary lg-btn" type="button">🖨️ 인쇄 · PDF로 저장</button>
-                <button id="saveDocx" class="secondary lg-btn" type="button" title="체크한 글을 워드에서 바로 고쳐 쓸 수 있는 문서로 받습니다">📝 워드(.docx)로 저장</button>
-                <button id="saveWork" class="secondary lg-btn" type="button" title="지금까지의 선택·고친 글·옵션을 파일로 받아 두었다가 다음에 이어서 합니다">💾 이어하기 파일 저장</button>
+                <button id="saveDocx" class="secondary lg-btn" type="button" title="체크한 글을 워드에서 바로 고쳐 쓸 수 있는 문서로 받습니다">📝 워드(.docx) 파일 받기</button>
+                <button id="saveWork" class="secondary lg-btn" type="button" title="지금까지의 선택·고친 글·옵션을 파일로 받아 두었다가 다음에 이어서 합니다">💾 이어하기 파일 받기</button>
                 <button id="resetWorkspaceBtn" class="reset-btn lg-btn" type="button">🔄 다른 파일 올리기 (리셋)</button>
               </div>
             </div>
@@ -472,7 +472,7 @@
             <span class="summary-chevron" aria-hidden="true"></span>
           </summary>
           <section class="organize-section-inner">
-            <p class="muted">체크한 글을 표지 · 머리말 · 차례 · 본문 순서로 엮어 인쇄하거나 PDF로 저장합니다. 글의 순서는 목록의 정렬을, 글쓴이 · 작성일 · 댓글 표시와 이름 가리기는 위 ‘표시·저장 옵션’을 따릅니다. 본문은 정리본(직접 고친 내용 포함)을 씁니다.</p>
+            <p class="muted">체크한 글을 표지 · 머리말 · 차례 · 본문 순서로 엮어 인쇄하거나 PDF로 저장합니다. 글의 순서는 목록의 정렬을, 작성자 · 작성일 · 댓글 표시와 이름 가리기는 위 ‘표시·저장 옵션’을 따릅니다. 본문은 정리본(직접 고친 내용 포함)을 씁니다.</p>
             <div class="book-fields">
               <label for="bookTitle">문집 제목
                 <input id="bookTitle" type="text" maxlength="60" autocomplete="off" placeholder="비워 두면 저장 이름을 씁니다" />
@@ -494,7 +494,7 @@
               <label for="bookGroup">묶는 기준
                 <select id="bookGroup">
                   <option value="section">섹션(모둠)별</option>
-                  <option value="author">글쓴이별</option>
+                  <option value="author">작성자별</option>
                   <option value="board">보드별 (여러 보드를 합친 자료)</option>
                   <option value="month">달별 (작성일 기준)</option>
                   <option value="none">묶지 않고 이어서</option>
@@ -517,10 +517,10 @@
             <ol id="bookOutline" class="book-outline" aria-label="차례 미리 보기"></ol>
             <div class="action-row roster-actions">
               <button id="bookPrint" class="primary-btn sm-btn" type="button">📖 문집 인쇄 · PDF로 저장</button>
-              <button id="bookDocx" class="secondary sm-btn" type="button">📝 문집 워드(.docx)로 저장</button>
+              <button id="bookDocx" class="secondary sm-btn" type="button">📝 문집 워드(.docx) 파일 받기</button>
             </div>
             <p id="bookStatus" class="roster-status" aria-live="polite"></p>
-            <p class="muted book-caution">차례에는 쪽 번호 대신 글 번호를 적습니다(쪽은 인쇄할 때 브라우저가 나누기 때문입니다). 그림은 올려서 글과 연결된 PNG · JPG · GIF · WEBP만 싣고 다른 첨부는 싣지 않습니다. 인쇄 창에서 ‘머리글과 바닥글’을 끄면 날짜와 주소가 빠집니다. 이름 가리기를 켜지 않으면 글쓴이 이름이 그대로 인쇄되니 나눠 주기 전에 확인해 주세요.</p>
+            <p class="muted book-caution">차례에는 쪽 번호 대신 글 번호를 적습니다(쪽은 인쇄할 때 브라우저가 나누기 때문입니다). 그림은 올려서 글과 연결된 PNG · JPG · GIF · WEBP만 싣고 다른 첨부는 싣지 않습니다. 인쇄 창에서 ‘머리글과 바닥글’을 끄면 날짜와 주소가 빠집니다. 이름 가리기를 켜지 않으면 작성자 이름이 그대로 인쇄되니 나눠 주기 전에 확인해 주세요.</p>
           </section>
         </details>
         <details id="folioDrawer" class="card advanced-organize-drawer folio-drawer">
@@ -553,7 +553,7 @@
             <div class="action-row roster-actions">
               <button id="folioPrint" class="primary-btn sm-btn" type="button">🖨️ 전체 인쇄 · PDF로 저장</button>
               <button id="folioZip" class="secondary sm-btn" type="button">📦 학생별 파일 ZIP 받기</button>
-              <button id="folioDocx" class="secondary sm-btn" type="button">📝 전체 워드(.docx)로 저장</button>
+              <button id="folioDocx" class="secondary sm-btn" type="button">📝 전체 워드(.docx) 파일 받기</button>
             </div>
             <p id="folioStatus" class="roster-status" aria-live="polite"></p>
             <p class="muted book-caution">ZIP에는 학생마다 폴더 하나와 그 안의 글모음(HTML · TXT · 워드)이 들어갑니다. 학생 한 명의 것만 필요하면 위 목록의 ‘파일 받기’(HTML)나 ‘워드 받기’를 누르세요. 그림은 올려서 글과 연결된 PNG · JPG · GIF · WEBP만 글모음 안에 담고, 그 밖의 연결된 파일은 ‘첨부 파일도 ZIP에 넣기’를 켰을 때 학생 폴더의 ‘첨부’에 원본 그대로 넣습니다. 인쇄에는 첨부 파일의 이름만 적습니다. 이름이 같으면 같은 학생으로 볼 뿐 본인 여부를 확인하지는 않습니다. 학생 이름과 글이 들어 있으니 나눠 주거나 보내기 전에 받는 사람을 확인해 주세요.</p>
@@ -628,7 +628,7 @@
               <span>묶음에 넣을 글의 개인정보 가리기를 직접 검토했습니다. (자동 탐지는 일부 형식만 찾습니다)</span>
             </label>
             <div class="rewrite-mode">
-              <button id="rewriteDownload" class="primary-btn sm-btn" type="button" disabled>재창작 묶음 ZIP 다운로드</button>
+              <button id="rewriteDownload" class="primary-btn sm-btn" type="button" disabled>재창작 묶음 ZIP 받기</button>
               <button id="rewriteFolder" class="secondary sm-btn" type="button" disabled>폴더 선택 · 새 폴더에 묶음 저장</button>
             </div>
           </div>
@@ -679,7 +679,8 @@
       <ol data-install-steps></ol>
       <p data-install-note class="install-note"></p>
       <p class="install-note">
-        설치해도 자료는 지금처럼 이 탭의 메모리에서만 처리하며, 인터넷 없이 다시 여는 기능은 제공하지 않아요.
+        설치해도 올린 자료는 지금처럼 이 탭의 메모리에서만 처리하고 기기에 보관하지 않아요.
+        <span id="installOfflineNote">브라우저가 앱 파일 보관을 지원하면, 인터넷으로 한 번 연 뒤에는 인터넷이 끊겨도 앱 화면을 다시 열 수 있어요.</span>
       </p>
       <form method="dialog"><button class="install-close">닫기</button></form>
     </dialog>

@@ -113,8 +113,8 @@ export function renderSummary() {
   text(
     "resultSubline",
     S.isSampleMode
-      ? "[📦 ZIP 파일로 바로 다운로드]를 눌러 보거나 아래에서 글을 눌러 확인해 보세요. 끝내려면 리셋 버튼을 누르세요."
-      : `저장할 게시물 ${stats.postsSelected}개 · 연결된 첨부파일 ${stats.uniqueAssets}개 · [📦 ZIP 파일로 바로 다운로드]로 저장하거나 글을 복사하세요.`,
+      ? "[📦 ZIP 파일로 받기]를 눌러 보거나 아래에서 글을 눌러 확인해 보세요. 끝내려면 리셋 버튼을 누르세요."
+      : `저장할 게시물 ${stats.postsSelected}개 · 연결된 첨부파일 ${stats.uniqueAssets}개 · [📦 ZIP 파일로 받기]로 받거나 글을 복사하세요.`,
   );
   // 예시 체험에서는 열 연결을 고칠 파일이 없다.
   $("openMapping").hidden = !S.table || S.isSampleMode || !!S.table.work;
@@ -141,7 +141,12 @@ export function renderSummary() {
     "savePrivacyNote",
     $("anonymizeAuthors").checked
       ? "작성자 칸은 ‘작성자N’으로 바뀌어 저장됩니다. 제목·본문·댓글·첨부 파일 안에 적힌 이름은 그대로이니 공유 전에 직접 확인하세요."
-      : "저장·복사·인쇄 문서에는 원문과 작성자 이름이 그대로 들어갑니다. 다른 사람과 공유하기 전에 내용을 확인하세요. 이름을 가리려면 아래 ‘표시·저장 옵션’을 여세요.",
+      : $("showAuthor").checked
+        ? "저장·복사·인쇄 문서에는 원문과 작성자 이름이 그대로 들어갑니다. 다른 사람과 공유하기 전에 내용을 확인하세요. 이름을 가리려면 아래 ‘표시·저장 옵션’을 여세요."
+        : // 저장할 글에 작성자가 있을 때만 ‘이름이 그대로 들어간다’고 말한다(읽어주세요.txt와 같은 기준).
+          S.project.posts.some((p) => p.selected && p.authorOriginal)
+          ? "‘작성자’ 표시를 꺼서 글모음 문서(저장·복사·인쇄)에서는 작성자 줄이 빠집니다. ZIP·폴더에 함께 들어가는 게시물목록.csv와 원문데이터.json에는 작성자 이름이 그대로 들어가니, 파일에서 이름을 빼려면 아래 ‘표시·저장 옵션’에서 ‘작성자 이름 가리기’를 켜세요."
+          : "‘작성자’ 표시를 꺼서 글모음 문서(저장·복사·인쇄)에서는 작성자 줄이 빠집니다. 저장할 글에는 작성자 정보가 없어 게시물목록.csv와 원문데이터.json의 작성자 칸도 비어 있습니다. 제목·본문에 적힌 이름은 그대로이니 공유 전에 직접 확인하세요.",
   );
   // 접힌 옵션 메뉴에도 지금 설정이 한눈에 보이게 요약을 적는다.
   text(
@@ -151,7 +156,9 @@ export function renderSummary() {
         ? $("anonymizeAuthors").checked
           ? "작성자 이름 가림"
           : "작성자 표시"
-        : "작성자 숨김",
+        : $("anonymizeAuthors").checked
+          ? "글모음 작성자 줄 숨김 · 이름 가림"
+          : "글모음 작성자 줄 숨김",
       $("showDate").checked ? "작성일 표시" : "작성일 숨김",
       $("showComments").checked ? "댓글 포함" : "",
     ]

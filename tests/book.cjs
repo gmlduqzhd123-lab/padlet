@@ -205,10 +205,10 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     // 섹션 순서대로, 이름 없는 섹션은 ‘그 밖의 글’로 맨 뒤. 번호는 책 전체에서 이어진다. 없는 작성자·날짜는 빈칸.
     assert.deepEqual(unit.bySection, [["1모둠:1.(제목 없음)//,2.라/가온/2026-04-01", "2모둠:3.가/다람/", "그 밖의 글:4.나/가온/"], true, 4, 1, 3]);
     // 글쓴이별: 가나다순, 작성자 없는 글은 맨 뒤, 묶음 제목이 글쓴이이므로 글마다 되풀이하지 않는다.
-    assert.deepEqual(unit.byAuthor, [["가온:1.나//,2.라//2026-04-01", "다람:3.가//", "글쓴이를 알 수 없는 글:4.(제목 없음)//"], 0]);
+    assert.deepEqual(unit.byAuthor, [["가온:1.나//,2.라//2026-04-01", "다람:3.가//", "작성자를 알 수 없는 글:4.(제목 없음)//"], 0]);
     assert.deepEqual(unit.flat, [[":1.가//,2.나//,3.(제목 없음)//,4.라//"], false, 0, "댓글 P-0001"]);
     assert.equal(unit.noComments, "");
-    assert.deepEqual(unit.masked, ["작성자2", "작성자10", "글쓴이를 알 수 없는 글"]);
+    assert.deepEqual(unit.masked, ["작성자2", "작성자10", "작성자를 알 수 없는 글"]);
     assert.deepEqual(unit.noSections, [[":1.가/가온/"], false]);
     assert.deepEqual(unit.outline, ["[1모둠 2]", "1 (제목 없음) ", "2 라 가온", "[2모둠 1]", "3 가 다람", "[그 밖의 글 1]", "4 나 가온"]);
     assert.equal(unit.untouched, true);
@@ -311,7 +311,7 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     await page.selectOption("#bookGroup", "author");
     await printBook();
     doc = await printed();
-    assert.deepEqual(doc.chapters, ["작성자1", "작성자2", "작성자3", "작성자4", "작성자5", "작성자6", "글쓴이를 알 수 없는 글"]);
+    assert.deepEqual(doc.chapters, ["작성자1", "작성자2", "작성자3", "작성자4", "작성자5", "작성자6", "작성자를 알 수 없는 글"]);
     assert.deepEqual(doc.bylines, []);
     const whole = await page.locator("#printDoc").textContent();
     for (const name of ["김하늘", "박산", "최강", "정들", "한별"]) assert(!whole.replace(/이바다: 나도[^\n]*\n박산: [^\n]*/, "").includes(name), name + " must be masked outside the comment text");
@@ -360,7 +360,7 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert.equal(await pagesFor({ bookGroup: "none", bookBreak: "chapter" }), single);
     // 큰 글씨는 쪽 수를 줄이지 않는다.
     assert((await pagesFor({ bookLarge: true })) >= single);
-    // 글쓴이별: 표지·머리말·차례 3 + 글쓴이 6명과 ‘글쓴이를 알 수 없는 글’ 7묶음
+    // 글쓴이별: 표지·머리말·차례 3 + 글쓴이 6명과 ‘작성자를 알 수 없는 글’ 7묶음
     assert.equal(await pagesFor({ bookGroup: "author", bookBreak: "chapter", bookLarge: false, bookToc: true, bookPreface: PREFACE }), 3 + 7);
     await page.locator("#posts .post", { hasText: "긴 글: 일 년을 돌아보며" }).locator("input[type=checkbox]").check();
     await page.locator("#bookImages").check();

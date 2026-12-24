@@ -21,7 +21,7 @@ export const BOOK_DEFAULTS = {
 };
 export const NO_TITLE = "(제목 없음)";
 const NO_SECTION = "그 밖의 글";
-const NO_AUTHOR = "글쓴이를 알 수 없는 글";
+const NO_AUTHOR = "작성자를 알 수 없는 글";
 
 const clip = (value, max) => [...String(value ?? "")].slice(0, max).join("");
 const oneLine = (value, max) => clip(String(value ?? "").replace(/\s+/g, " ").trim(), max);

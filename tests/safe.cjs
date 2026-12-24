@@ -202,7 +202,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       }, 0),
     );
     await page.locator("#appError").waitFor({ state: "visible" });
-    assert.match(await page.locator("#appErrorBody").textContent(), /ZIP 파일로 바로 다운로드/);
+    assert.match(await page.locator("#appErrorBody").textContent(), /ZIP 파일로 받기/);
     await page.locator("#appErrorClose").click();
     pass("unexpected error and rejection show a dismissible banner; user cancellation does not");
 
