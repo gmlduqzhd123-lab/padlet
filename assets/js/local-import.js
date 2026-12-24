@@ -2,13 +2,14 @@ import { LIMITS } from "./config.js?v=2026.12.18-9";
 import {
   validPath,
   plainText,
+  htmlTags,
   organize,
   safeUrl,
   utf8,
   sizeLabel,
   friendly,
 } from "./security.js?v=2026.12.18-9";
-import { readBoards } from "./boards.js?v=2026.12.18-9";
+import { readBoards, readDate } from "./boards.js?v=2026.12.18-9";
 // Worker가 화면으로 돌려보낼 오류 문구. 영어 오류는 쉬운 안내로 감싼다.
 export const describeError = (error) =>
   friendly(
@@ -300,6 +301,26 @@ export function parseCsv(text) {
   }
   return rows;
 }
+// ZIP 안의 파일 이름 풀기. ‘UTF-8 이름’ 표시(일반 목적 비트 11)가 있으면 UTF-8이다.
+// 표시가 없는 이름은 바이트를 추측으로 고치지 않고, 오류 없이 풀리는 첫 후보만 쓴다(CSV와 같은 순서):
+// UTF-8 → 한국어 EUC-KR/CP949 → 둘 다 아니면 바이트를 한 글자씩 그대로 옮긴 이름(fflate와 같은 방식).
+// raw는 fflate가 같은 항목에 붙여 주는 이름이다. 압축을 풀 때 이 값으로 다시 찾아 같은 이름을 쓴다.
+export function zipEntryName(nameBytes, utf8Flag) {
+  if (utf8Flag) {
+    const name = new TextDecoder().decode(nameBytes);
+    return { name, raw: name, encoding: "utf-8" };
+  }
+  let raw = "";
+  for (let i = 0; i < nameBytes.length; i += 8192)
+    raw += String.fromCharCode.apply(null, nameBytes.subarray(i, i + 8192));
+  if (nameBytes.every((b) => b < 0x80)) return { name: raw, raw, encoding: "" };
+  for (const encoding of ["utf-8", "euc-kr"]) {
+    try {
+      return { name: new TextDecoder(encoding, { fatal: true }).decode(nameBytes), raw, encoding };
+    } catch {}
+  }
+  return { name: raw, raw, encoding: "" };
+}
 // Stream decompression: count actual emitted bytes; never use unzipSync on untrusted archives.
 export function unzipChecked(bytes, limits = LIMITS, label = "ZIP 파일") {
   const broken = `${label}을 열 수 없습니다. 파일이 손상되었거나 내려받다 끊겼을 수 있습니다. 다시 내려받아 올려 주세요.`;
@@ -319,22 +340,28 @@ export function unzipChecked(bytes, limits = LIMITS, label = "ZIP 파일") {
   const count = view.getUint16(end + 10, true);
   if (count > limits.entries) throw Error(tooMany);
   let pos = view.getUint32(end + 16, true);
-  const seen = new Set();
+  const seen = new Set(),
+    rawSeen = new Set(),
+    renamed = new Map();
+  const duplicate = `${label} 안에 같은 이름의 파일이 두 번 들어 있어 열 수 없습니다. 압축을 다시 만들어 올려 주세요.`;
   for (let n = 0; n < count; n++) {
     if (pos + 46 > bytes.length || view.getUint32(pos, true) !== 0x02014b50)
       throw Error(broken);
     const nameLen = view.getUint16(pos + 28, true),
       extra = view.getUint16(pos + 30, true),
       comment = view.getUint16(pos + 32, true);
-    const name = new TextDecoder().decode(
+    // 중복 검사와 실제 풀기가 같은 방식으로 푼 이름을 쓴다. 깨진 글자로 뭉개 비교하면 서로 다른 한글 이름이 같아 보인다.
+    const entry = zipEntryName(
       bytes.subarray(pos + 46, pos + 46 + nameLen),
+      !!(view.getUint16(pos + 8, true) & 0x800),
     );
+    const name = entry.name;
     validPath(name.replace(/\/$/, ""));
-    if (seen.has(name.normalize("NFC")))
-      throw Error(
-        `${label} 안에 같은 이름의 파일이 두 번 들어 있어 열 수 없습니다. 압축을 다시 만들어 올려 주세요.`,
-      );
+    // rawSeen: 풀 때 fflate가 붙이는 이름이 겹치면 어느 항목인지 가릴 수 없으므로 함께 막는다.
+    if (seen.has(name.normalize("NFC")) || rawSeen.has(entry.raw)) throw Error(duplicate);
     seen.add(name.normalize("NFC"));
+    rawSeen.add(entry.raw);
+    if (entry.name !== entry.raw) renamed.set(entry.raw, entry);
     if (view.getUint16(pos + 8, true) & 1)
       throw Error(
         `암호가 걸린 ${label}은 열 수 없습니다. 암호를 풀고 다시 올려 주세요.`,
@@ -351,7 +378,10 @@ export function unzipChecked(bytes, limits = LIMITS, label = "ZIP 파일") {
     items = 0;
   const unzip = new fflate.Unzip((file) => {
     if (++items > limits.entries) throw Error(tooMany);
-    const path = validPath(file.name.replace(/\/$/, ""));
+    // 목록에서 다시 푼 이름이 있으면 그 이름을 쓰고, 경로 안전 검사는 최종 이름에 한다.
+    const entry = renamed.get(file.name);
+    const name = entry ? entry.name : file.name;
+    const path = validPath(name.replace(/\/$/, ""));
     const chunks = [];
     let size = 0;
     file.ondata = (err, data, final) => {
@@ -363,14 +393,15 @@ export function unzipChecked(bytes, limits = LIMITS, label = "ZIP 파일") {
           `${label}의 압축을 풀면 용량이 너무 큽니다(파일 하나 ${sizeLabel(limits.file)}, 전체 ${sizeLabel(limits.expanded)}까지). 나눠서 올려 주세요.`,
         );
       chunks.push(data);
-      if (final && !file.name.endsWith("/")) {
+      if (final && !name.endsWith("/")) {
         const content = new Uint8Array(size);
         let offset = 0;
         for (const c of chunks) {
           content.set(c, offset);
           offset += c.length;
         }
-        files.push({ path, bytes: content });
+        // 이름을 EUC-KR로 읽은 파일은 표시해 두었다가 화면에서 알린다.
+        files.push({ path, bytes: content, ...(entry?.encoding === "euc-kr" ? { nameEncoding: "euc-kr" } : {}) });
       }
     };
     file.start();
@@ -385,7 +416,15 @@ export function unzipChecked(bytes, limits = LIMITS, label = "ZIP 파일") {
 export function decodeCsv(bytes, encoding = "auto") {
   const strict = (label) =>
     new TextDecoder(label, { fatal: true }).decode(bytes);
-  if (encoding !== "auto") return { text: strict(encoding), encoding };
+  if (encoding !== "auto") {
+    try {
+      return { text: strict(encoding), encoding };
+    } catch {
+      throw Error(
+        `이 파일은 고른 인코딩(${encoding === "euc-kr" ? "한국어 EUC-KR/CP949" : String(encoding).toUpperCase()})으로는 읽을 수 없습니다. 다른 인코딩이나 ‘자동 감지’를 골라 주세요.`,
+      );
+    }
+  }
   if (bytes[0] === 0xff && bytes[1] === 0xfe)
     return { text: strict("utf-16le"), encoding: "utf-16le" };
   if (bytes[0] === 0xfe && bytes[1] === 0xff)
@@ -398,6 +437,24 @@ export function decodeCsv(bytes, encoding = "auto") {
   throw Error(
     "CSV 글자 인코딩을 판별하지 못했습니다. 아래 설정에서 인코딩을 직접 선택하거나 엑셀(XLSX)로 내보내 주세요.",
   );
+}
+// 엑셀의 날짜 칸은 숫자와 표시 형식으로 저장된다. 표시 글자가 네 자리 해로 시작하지 않으면(미국식 10/20/26, 4/3/2026,
+// 날·달 순서인 03/04/2026, 해가 빠진 3-Apr 등) 표시만으로는 달과 날을 가릴 수 없으므로,
+// 칸에 든 값 그대로 ‘2026-10-20’(시각이 있으면 ‘2026-10-20 15:21’)으로 보여 준다.
+// 칸에 없는 날짜·시각을 지어내지 않는다. 글자로 적힌 날짜와 해부터 적힌 표기(2026년 11월 2일, 2026-12-01 09:30)는 건드리지 않는다.
+function showDateCell(cell, date1904) {
+  if (cell.t !== "n" || typeof cell.z !== "string" || !(cell.v >= 1)) return;
+  // 날짜 부분(년·일)이 있는 형식만. ‘h:mm’ 같은 시각·경과 시간 형식은 날짜가 아니다.
+  if (!/[yd]/i.test(cell.z.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ""))) return;
+  try {
+    // ‘03/04/2026’은 브라우저가 3월 4일로 읽어 내지만 칸 값은 4월 3일일 수 있다. 해부터 적힌 표기만 믿는다.
+    if (!XLSX.SSF.is_date(cell.z) || (/^\s*\d{4}\s*[-./년]/.test(cell.w ?? "") && readDate(cell.w))) return;
+    const seconds = Math.round((cell.v - Math.floor(cell.v)) * 86400);
+    const format =
+      seconds % 86400 === 0 ? "yyyy-mm-dd" : seconds % 60 === 0 ? "yyyy-mm-dd hh:mm" : "yyyy-mm-dd hh:mm:ss";
+    const shown = XLSX.SSF.format(format, cell.v, { date1904 });
+    if (readDate(shown)) cell.w = shown;
+  } catch {}
 }
 export async function readTable(file, encoding = "auto") {
   if (file.size > LIMITS.input)
@@ -423,6 +480,8 @@ export async function readTable(file, encoding = "auto") {
         cellDates: false,
         cellFormula: false,
         cellHTML: false,
+        // 날짜 칸을 알아보려면 칸의 표시 형식이 필요하다.
+        cellNF: true,
       });
     } catch {
       throw Error(
@@ -433,20 +492,66 @@ export async function readTable(file, encoding = "auto") {
       sourceFile: file.name,
       sheets: wb.SheetNames.map((name) => {
         const ws = wb.Sheets[name];
-        const rows = XLSX.utils.sheet_to_json(ws, {
-          header: 1,
-          raw: false,
-          defval: "",
-          blankrows: true,
-        });
-        const links = {};
+        const date1904 = !!wb.Workbook?.WBProps?.date1904;
+        // 시트에 적힌 범위(!ref)는 믿지 않는다. 범위만 XFD3000처럼 크게 적힌 작은 파일이 빈칸 수천만 개를 만들게 하므로,
+        // 내용이나 링크가 실제로 있는 칸만 줄별로 모아 표를 만든다. 일의 양은 시트의 넓이가 아니라 내용이 있는 줄에 비례한다.
+        let top = Infinity,
+          left = Infinity,
+          bottom = -1,
+          right = -1;
+        const linked = [],
+          byRow = new Map();
         for (const addr of Object.keys(ws)) {
           if (addr.startsWith("!")) continue;
-          if (ws[addr].l?.Target) {
-            const c = XLSX.utils.decode_cell(addr);
-            links[c.r + ":" + c.c] = ws[addr].l.Target;
-          }
+          const cell = ws[addr];
+          const target = cell.l?.Target;
+          if (!target && (cell.v === undefined || cell.v === null || cell.v === "")) continue;
+          const c = XLSX.utils.decode_cell(addr);
+          if (c.r < top) top = c.r;
+          if (c.r > bottom) bottom = c.r;
+          if (c.c < left) left = c.c;
+          if (c.c > right) right = c.c;
+          if (target) linked.push([c, target]);
+          showDateCell(cell, date1904);
+          if (!byRow.has(c.r)) byRow.set(c.r, []);
+          byRow.get(c.r).push([c.c, cell]);
         }
+        if (bottom < 0) return { name, rows: [], links: {} };
+        // 표가 A1에서 시작하지 않아도 적힌 시작 칸은 그대로 둔다(앞쪽 빈 줄·빈 열은 원래도 건너뛰지 않았다).
+        let declared = null;
+        try {
+          declared = ws["!ref"] ? XLSX.utils.decode_range(ws["!ref"]) : null;
+        } catch {}
+        const start = {
+          r: Math.max(0, Math.min(top, declared?.s.r ?? top)),
+          c: Math.max(0, Math.min(left, declared?.s.c ?? left)),
+        };
+        const width = right - start.c + 1;
+        // 만들 칸 수: 첫 줄(열 이름)은 표 너비만큼, 나머지 줄은 그 줄의 마지막 내용 칸까지.
+        // 멀리 떨어진 칸 하나(마지막 줄·마지막 열에 남은 글자)는 그 줄 하나만 길어질 뿐이라 그대로 읽는다.
+        let cells = width;
+        for (const [r, list] of byRow)
+          if (r !== start.r) cells += list.reduce((far, [c]) => Math.max(far, c), 0) - start.c + 1;
+        if (cells > LIMITS.sheetCells)
+          throw Error(
+            `엑셀 시트 ‘${name}’의 내용이 너무 넓게 퍼져 있어 열 수 없습니다(내용이 있는 줄 ${byRow.size.toLocaleString("ko-KR")}개, 가장 먼 칸은 ${width.toLocaleString("ko-KR")}번째 열). 멀리 떨어진 칸에 내용이 남아 있을 수 있습니다. 필요한 표만 새 엑셀 파일에 붙여 넣어 저장하거나 CSV로 내보내 올려 주세요.`,
+          );
+        // 빈 줄은 줄 번호(원본 위치·링크 자리)를 지키려고 남기되, 같은 빈 줄 하나를 함께 쓴다(줄마다 빈칸을 채우지 않는다).
+        // 줄은 읽기만 한다. 이 빈 줄에 값을 넣으면 모든 빈 줄이 함께 바뀌므로 얼려 둔다.
+        const blank = Object.freeze([]);
+        const rows = new Array(bottom - start.r + 1).fill(blank);
+        rows[0] = new Array(width).fill("");
+        for (const [r, list] of byRow) {
+          const row =
+            r === start.r ? rows[0] : new Array(list.reduce((far, [c]) => Math.max(far, c), 0) - start.c + 1).fill("");
+          // 칸에 보이는 글자 그대로(표시 형식 적용). 오류 칸(#N/A 등)과 값이 없는 칸은 전처럼 빈칸이다.
+          for (const [c, cell] of list)
+            if (cell.t !== "e" && cell.t !== "z" && cell.v !== undefined && cell.v !== null)
+              row[c - start.c] = XLSX.utils.format_cell(cell);
+          rows[r - start.r] = row;
+        }
+        const links = {};
+        for (const [c, target] of linked) links[c.r - start.r + ":" + (c.c - start.c)] = target;
         return { name, rows, links };
       }),
     };
@@ -503,7 +608,9 @@ export async function readTable(file, encoding = "auto") {
     return {
       sourceFile: file.name,
       sheets: [
-        { name: isWork ? "작업 이어하기" : "표준 JSON", rows, links: {}, edits },
+        // 이 앱이 저장한 글은 칸이 모두 비어 있어도(알아보지 못한 열에만 내용이 있던 글) 한 건으로 되살린다.
+        // 건너뛰면 글 수와 번호가 저장 당시와 달라진다.
+        { name: isWork ? "작업 이어하기" : "표준 JSON", rows, links: {}, edits, keepEmptyRows: true },
       ],
       ...(isWork ? { work: readWork(j) } : {}),
       // 여러 보드를 합친 자료였다면 보드 기록도 함께 넘긴다.
@@ -566,19 +673,23 @@ export function kind(ref) {
     return "document";
   return safeUrl(ref) ? "link" : "unknown";
 }
+// 글자로 옮기면 모양이 달라지는 태그(표·수식·삭제 표시)가 실제로 들어 있는지.
+const hasLossyTag = (tags) => ["table", "math", "del", "s", "strike"].some((t) => tags.has(t));
 export function normalize(table, sheetIndex, mapping, assets) {
   const sheet = table.sheets[sheetIndex],
     posts = [],
     attachments = [],
     sections = [];
   let textBytes = 0;
+  // 첨부 대조용 색인은 한 번만 만든다(참조마다 전체 파일을 훑지 않는다).
+  const index = assetIndex(assets);
   if (mapping.body < 0 && mapping.title < 0 && mapping.attachment < 0)
     throw Error(
       "제목·본문·첨부 가운데 적어도 하나는 어느 열인지 골라 주세요.",
     );
   for (let r = 1; r < sheet.rows.length; r++) {
     const row = sheet.rows[r];
-    if (!row.some((x) => String(x) !== "")) continue;
+    if (!sheet.keepEmptyRows && !row.some((x) => String(x) !== "")) continue;
     const value = (f) =>
       mapping[f] >= 0 ? String(row[mapping[f]] ?? "") : "";
     const raw = value("body");
@@ -587,6 +698,7 @@ export function normalize(table, sheetIndex, mapping, assets) {
       throw Error(
         `글이 너무 깁니다(글 하나 ${sizeLabel(LIMITS.post)}, 전체 ${sizeLabel(LIMITS.text)}까지). 보드를 나눠 내보낸 뒤 올려 주세요.`,
       );
+    const plain = plainText(raw);
     const sectionName = value("section");
     let section = sections.find((s) => s.name === sectionName);
     if (!section) {
@@ -603,8 +715,8 @@ export function normalize(table, sheetIndex, mapping, assets) {
       sectionId: section.id,
       titleOriginal: value("title") || null,
       bodyOriginal: raw,
-      bodyPlain: plainText(raw),
-      bodyOrganized: organize(plainText(raw)),
+      bodyPlain: plain,
+      bodyOrganized: organize(plain),
       createdAtOriginal: value("date") || null,
       authorOriginal: value("author") || null,
       // 댓글 열은 원문과 읽기용 텍스트를 함께 보관한다. 문서에 넣을지는 사용자가 고른다(기본 제외).
@@ -619,7 +731,8 @@ export function normalize(table, sheetIndex, mapping, assets) {
       },
       attachmentIds: [],
       selected: true,
-      warnings: /<(table|math|del|s|strike)\b/i.test(raw)
+      // 일반 글의 ‘x<s’ 같은 꺾쇠가 아니라 실제 태그일 때만 알린다.
+      warnings: /<(table|math|del|s|strike)\b/i.test(raw) && hasLossyTag(htmlTags(raw))
         ? ["서식 변환 주의: 원문에서 표·수식·삭제 표시 확인"]
         : [],
     };
@@ -652,7 +765,7 @@ export function normalize(table, sheetIndex, mapping, assets) {
         hash: null,
         integrity: "not-checked",
       };
-      const candidates = findCandidates(ref, assets);
+      const candidates = findCandidates(ref, assets, index);
       if (candidates.length === 1) {
         a.assetId = candidates[0].id;
         a.match = {
@@ -694,19 +807,31 @@ export function normalize(table, sheetIndex, mapping, assets) {
   };
 }
 
+const nfc = (s) => String(s).normalize("NFC");
+const pushTo = (map, key, value) => {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+};
+// 올린 파일을 경로와 파일 이름으로 한 번 색인해 둔다. 첨부가 수천 개일 때 참조마다 전체를 훑지 않기 위해서다.
+export function assetIndex(assets) {
+  const byPath = new Map(),
+    byName = new Map();
+  for (const f of assets) {
+    pushTo(byPath, nfc(f.path), f);
+    pushTo(byName, nfc(f.path.split("/").at(-1)), f);
+  }
+  return { byPath, byName };
+}
 // 참조 문자열과 정확 경로 또는 유일한 파일명이 같은 확보 파일 후보를 찾는다.
-export function findCandidates(ref, assets) {
-  const exact = assets.filter(
-    (f) => f.path.normalize("NFC") === String(ref).normalize("NFC"),
-  );
-  if (exact.length) return exact;
+export function findCandidates(ref, assets, index = assetIndex(assets)) {
+  const exact = index.byPath.get(nfc(ref));
+  if (exact) return exact;
   let name = String(ref).split("/").at(-1);
   try {
     name = decodeURIComponent(new URL(ref).pathname.split("/").at(-1));
   } catch {}
-  return assets.filter(
-    (f) => f.path.split("/").at(-1).normalize("NFC") === name.normalize("NFC"),
-  );
+  return index.byName.get(nfc(name)) || [];
 }
 
 // 나중에 추가된 파일로 아직 연결되지 않은 첨부만 다시 대조한다.
@@ -714,10 +839,11 @@ export function findCandidates(ref, assets) {
 export function relinkUnresolved(project, assets) {
   let linked = 0,
     ambiguous = 0;
+  const index = assetIndex(assets);
   for (const a of project.attachments) {
     if (a.assetId || a.status === "linked_only") continue;
     if (a.match?.status === "user_unlinked") continue;
-    const candidates = findCandidates(a.reference, assets);
+    const candidates = findCandidates(a.reference, assets, index);
     if (candidates.length === 1) {
       a.assetId = candidates[0].id;
       a.match = {
@@ -746,6 +872,10 @@ const sameName = (a, b) =>
 // 이번 화면에서 사용자가 직접 바꾼 연결(수동 연결·연결 해제)은 건드리지 않는다.
 export function restoreLinks(project, assets, hints) {
   let linked = 0;
+  if (!hints.size) return linked;
+  // 크기로 한 번 묶어 두고, 기록마다 같은 크기의 파일만 본다.
+  const bySize = new Map();
+  for (const f of assets) pushTo(bySize, f.bytes.length, f);
   for (const a of project.attachments) {
     const h = hints.get(a.id);
     if (!h) continue;
@@ -754,7 +884,7 @@ export function restoreLinks(project, assets, hints) {
       ["user_confirmed", "user_unlinked"].includes(a.match?.status)
     )
       continue;
-    const sized = assets.filter((f) => f.bytes.length === h.size);
+    const sized = bySize.get(h.size) || [];
     let found = sized.filter(
       (f) => f.path.normalize("NFC") === h.path.normalize("NFC"),
     );

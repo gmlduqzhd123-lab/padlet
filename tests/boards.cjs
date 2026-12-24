@@ -305,6 +305,60 @@ const SECRET = "우체부가 밤새 편지를 전하는";
     ]);
     pass("logic: titles, months as written, joining with running ids and ‘board › section’ names, duplicates and limits change nothing, renaming, saved records validated and restored, sheet picking, book grouped by board or month");
 
+    // 1-2) 2026-12-24: 작성일 읽기(readDate)는 달별 묶기와 ‘작성일 순’이 함께 쓴다. 한글식 날짜·오전/오후를 읽고, 모르는 것은 지어내지 않는다.
+    {
+      const dates = await page.evaluate(async (v) => {
+        const b = await import(`./assets/js/boards.js?v=${v}`);
+        const time = (s) => b.readDate(s)?.time ?? null;
+        const ordered = [
+          "2026년 9월 18일",
+          "2026. 10. 20. 오전 12:05:00",
+          "2026. 10. 20. 오전 9:05:00",
+          "2026-10-20 12:10",
+          "2026. 10. 20. 오후 12:30:00",
+          "2026-10-20T15:20:00",
+          "2026. 10. 20. 오후 3:21:00",
+          "2026/10/20 15:22",
+          "2026년 10월 20일 오후 11시 59분",
+          "2026. 10. 21.",
+          "2026-11",
+        ];
+        return {
+          rising: ordered.map(time).every((t, i, all) => t !== null && (i === 0 || all[i - 1] < t)),
+          same: [
+            time("2026년 10월 20일 오후 3시 21분") === time("2026-10-20 15:21"),
+            time("2026-10-20T15:21:00+09:00") === time("2026-10-20T06:21:00Z"),
+            time("2026.10.20 (화) 15:21") === time("2026-10-20 15:21"),
+            time("2026-10-20") === time("2026. 10. 20."),
+          ],
+          // 날짜 뒤의 쉼표, 글자로 적힌 시간대(UTC·GMT·KST). 시간 범위(15:21-16:00)의 뒤쪽은 시간대가 아니다.
+          zones: [
+            time("2026-10-20, 15:21") === time("2026-10-20 15:21"),
+            time("2026년 10월 20일, 오후 3시 21분") === time("2026-10-20 15:21"),
+            time("2026-10-20 15:21:00 UTC") === time("2026-10-20T15:21:00Z"),
+            time("2026-10-20 15:21 GMT") === time("2026-10-20T15:21:00Z"),
+            time("2026-10-20 15:21:00 GMT+0900") === time("2026-10-20T15:21:00+09:00"),
+            time("2026-10-20 15:21 UTC+9") === time("2026-10-20T06:21:00Z"),
+            time("2026-10-20 15:21 KST") === time("2026-10-20T06:21:00Z"),
+            time("2026-10-20 15:21:00 utc") < time("2026-10-20T15:21:00-01:00"),
+            time("2026-10-20 15:21-16:00") === time("2026-10-20 15:21"),
+            time("2026-10-20 15:21 -3") === time("2026-10-20 15:21"),
+          ],
+          zoneMonths: ["2026-10-31, 23:50", "2026-10-31 23:50:00 UTC", "2026-11-01 00:10 GMT+0900"].map(b.monthOf),
+          months: ["2026. 10. 20. 오후 3:21:00", "2026년 12월 31일 오후 11시 59분", "2026-12-31T23:30:00-05:00", "2026.9", "10/20/2026"].map(b.monthOf),
+          unread: ["", null, undefined, "어제", "10/20/26", "3", "12345", "45000", "2026-13-01", "오후 3:21"].map((s) => b.readDate(s)),
+        };
+      }, version);
+      assert.equal(dates.rising, true, "dates must sort by day, then by the written time of day");
+      assert.deepEqual(dates.same, [true, true, true, true]);
+      assert.deepEqual(dates.zones, Array(10).fill(true), "a comma after the date and written time zones (UTC, GMT, KST, GMT+0900) are read; a time range is not a zone");
+      // 달은 시간대와 상관없이 적힌 글자를 따른다.
+      assert.deepEqual(dates.zoneMonths, ["2026-10", "2026-10", "2026-11"]);
+      assert.deepEqual(dates.months, ["2026-10", "2026-12", "2026-12", "2026-09", "2026-10"]);
+      assert.deepEqual(dates.unread, Array(10).fill(null), "unreadable text gives no date at all");
+      pass("dates: Korean ‘2026. 10. 20. 오후 3:21:00’ and ‘2026년 10월 20일’ are read like the ISO forms (same month, right order within a day); ‘2026-10-20, 15:21’ and UTC/GMT/KST zones keep their time; two-digit years and bare numbers are not guessed");
+    }
+
     // 2) 시작 화면에서 게시물 파일 여러 개: 한 자료로 잇고, 못 합친 파일은 이유와 함께 남긴다.
     await page.setInputFiles("#attachments", [COVER]);
     await page.setInputFiles("#dataFile", [READING, SCIENCE, GROUPS, COPY, NO_COLUMNS, HEADER_ONLY, PICTURE, { name: "work.json", mimeType: "application/json", buffer: Buffer.from("{}") }]);

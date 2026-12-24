@@ -2,7 +2,7 @@
 import { summary } from "./export.js?v=2026.12.18-9";
 import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-9";
 import { $, text, node, narrowLayout } from "./ui-dom.js?v=2026.12.18-9";
-import { orderedPosts } from "./ui-view.js?v=2026.12.18-9";
+import { orderedPosts, orderNote } from "./ui-view.js?v=2026.12.18-9";
 import { renderDetail, discardEditOk } from "./ui-detail.js?v=2026.12.18-9";
 import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-9";
 import { refreshRoster } from "./ui-roster.js?v=2026.12.18-9";
@@ -318,7 +318,7 @@ function renderList() {
       ? `게시물 ${total}개 모두 표시`
       : `게시물 ${total}개 중 ${visible}개 표시`) +
       (visible > shown ? ` · 화면에는 먼저 ${shown}개` : "") +
-      (sortMode ? " · 전체 글모음·복사·인쇄도 이 순서" : ""),
+      orderNote(sortMode),
   );
   if (!visible)
     list.append(

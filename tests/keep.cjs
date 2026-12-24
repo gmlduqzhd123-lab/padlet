@@ -462,6 +462,80 @@ const server = http.createServer((req, res) => {
     assert(!single.names.includes("00_안내와목록/나눠받기_안내.txt"));
     pass("changing what is saved clears the split list; data back under the limit downloads as one ZIP again");
 
+    // ── 2026-12-24 입력 해석 고침 ──────────────────────────────────────────────
+    // 연결된 열이 모두 빈 글(알아보지 못한 열에만 내용이 있는 글)이 있어도 이어하기 파일과 원문데이터.json이 그대로 다시 열린다.
+    {
+      const version = /assets\/js\/app\.js\?v=([\w.-]+)/.exec(fs.readFileSync(path.join(root, "index.html"), "utf8"))[1];
+      const fresh = async () => {
+        const p = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+        p.setDefaultTimeout(Number(process.env.PADLET_TEST_TIMEOUT || 30000));
+        p.on("pageerror", (e) => pageErrors.push(String(e)));
+        p.on("dialog", (d) => d.accept());
+        await p.goto(base);
+        await p.waitForFunction(() => document.documentElement.dataset.appReady === "1");
+        return p;
+      };
+      const opened = async (p, file, count) => {
+        await p.locator("#dataFile").setInputFiles(file);
+        await p.waitForFunction((n) => document.querySelectorAll("#posts .post").length === n, count);
+        await p.waitForFunction(() => !document.body.classList.contains("is-busy"));
+      };
+      const state = (p) =>
+        p.evaluate(async (v) => {
+          const { S } = await import("./assets/js/ui-state.js?v=" + v);
+          return S.project.posts.map((x) => [x.id, x.titleOriginal, x.bodyOrganized, x.selected]);
+        }, version);
+      const save = async (p, selector) => {
+        const [download] = await Promise.all([p.waitForEvent("download"), p.locator(selector).click()]);
+        return fs.readFileSync(await download.path());
+      };
+      const csv = (rows) => ({ name: "blank-rows.csv", mimeType: "text/csv", buffer: Buffer.from("\ufeff" + rows.join("\r\n"), "utf8") });
+
+      const first = await fresh();
+      await opened(first, csv(["제목,본문,메모", "가상 글 1,가상 본문 1,", ",,메모만 있는 줄", "가상 글 3,가상 본문 3,", ",,", "가상 글 4,가상 본문 4,"]), 4);
+      // 처음 가져올 때: 모든 열이 빈 줄(,,)만 건너뛴다. 연결 안 된 열에만 내용이 있는 줄은 글 한 건이다.
+      assert.deepEqual(await state(first), [
+        ["P-0001", "가상 글 1", "가상 본문 1", true],
+        ["P-0002", null, "", true],
+        ["P-0003", "가상 글 3", "가상 본문 3", true],
+        ["P-0004", "가상 글 4", "가상 본문 4", true],
+      ]);
+      const zipBytes = await save(first, "#saveZip");
+      const rawJson = Buffer.from(fflate.unzipSync(new Uint8Array(zipBytes))["01_원문/원문데이터.json"]);
+      assert.equal(JSON.parse(rawJson.toString("utf8")).posts.length, 4);
+      await first.locator("#posts .post input[type=checkbox]").nth(2).uncheck();
+      const workBytes = await save(first, "#saveWork");
+      assert.equal(JSON.parse(workBytes.toString("utf8")).project.posts.length, 4);
+      await first.close();
+
+      // 이어하기 파일: ‘손상’이라며 거절하지 않고, 체크 상태가 제 글에 돌아온다.
+      const again = await fresh();
+      await opened(again, { name: "work.json", mimeType: "application/json", buffer: workBytes }, 4);
+      assert.match(await again.locator("#importNote").textContent(), /작업 이어하기 파일을 열었습니다.*게시물 4개의 선택\(3개 체크\)/);
+      assert.deepEqual(await state(again), [
+        ["P-0001", "가상 글 1", "가상 본문 1", true],
+        ["P-0002", null, "", true],
+        ["P-0003", "가상 글 3", "가상 본문 3", false],
+        ["P-0004", "가상 글 4", "가상 본문 4", true],
+      ]);
+      await again.close();
+
+      // 원문데이터.json: 글이 말없이 빠지거나 뒤 글의 번호가 당겨지지 않는다.
+      const raw = await fresh();
+      await opened(raw, { name: "raw.json", mimeType: "application/json", buffer: rawJson }, 4);
+      assert.deepEqual(
+        (await state(raw)).map((x) => x.slice(0, 3)),
+        [
+          ["P-0001", "가상 글 1", "가상 본문 1"],
+          ["P-0002", null, ""],
+          ["P-0003", "가상 글 3", "가상 본문 3"],
+          ["P-0004", "가상 글 4", "가상 본문 4"],
+        ],
+      );
+      await raw.close();
+      pass("a post whose mapped columns are all empty survives: the work file reopens with its checks on the right posts, and 원문데이터.json keeps every post and its number");
+    }
+
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(external, []);
     pass("zero page errors and zero external requests");

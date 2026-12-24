@@ -152,20 +152,75 @@ export function renameBoard(project, id, title) {
   return board.title;
 }
 
-// 원문에 적힌 작성일에서 “2026-09” 같은 해·달을 읽는다. 읽을 수 없으면 ""(지어내지 않는다).
-// 적힌 글자를 먼저 따르고(시간대 계산으로 달이 바뀌지 않게), 그래도 모르면 브라우저의 날짜 해석을 쓴다.
-export function monthOf(value) {
+// 시각 뒤에 적힌 시간대를 분으로 바꾼다. 낱말(Z·UTC·GMT는 0, KST는 +9시간)과 숫자(+09:00, +0900, 낱말 뒤의 +9).
+// 시간대로 볼 수 없으면 null(적힌 시각을 그대로 쓴다): 낱말 없이 시간만 적힌 “-3”, 14시간을 넘는 “15:21-16:00”(시간 범위) 등.
+function zoneMinutes(word, offset) {
+  const base = word ? (word.toLowerCase() === "kst" ? 540 : 0) : null;
+  if (!offset) return base;
+  const digits = offset.slice(1).replace(":", "");
+  if (digits.length <= 2 && base === null) return null;
+  const hours = +(digits.length <= 2 ? digits : digits.slice(0, -2)),
+    minutes = digits.length <= 2 ? 0 : +digits.slice(-2);
+  if (hours > 14 || minutes > 59) return base;
+  return (offset[0] === "-" ? -1 : 1) * (hours * 60 + minutes);
+}
+// 원문에 적힌 작성일을 읽는다. 달별 묶기와 ‘작성일 순’이 같은 해석을 쓰도록 한곳에 둔다.
+// 읽을 수 있으면 { year, month, time }(time은 순서 비교용 숫자), 읽을 수 없으면 null. 날짜를 지어내지 않는다.
+// 읽는 표기: 2026-10-20, 2026-10-20 15:21, 2026-10-20T15:21:00+09:00, 2026/10/02 09:30, 2026. 10. 20. 오후 3:21:00,
+// 2026년 10월 20일 (오후 3시 21분), 2026-10-20, 15:21, 2026-10-20 15:21:00 UTC(GMT·KST·GMT+0900 포함), 해와 달만 적힌 2026-09.
+// 그 밖에는 브라우저가 읽고 그 해가 원문에 네 자리로 적혀 있을 때만 믿는다.
+// 해가 두 자리인 10/20/26 같은 표기는 달과 날의 순서를 알 수 없어 읽지 않는다.
+export function readDate(value) {
   const s = String(value ?? "").trim();
-  if (!s) return "";
-  const written = s.match(/^(\d{4})\s*[-./년]\s*(\d{1,2})(?!\d)/);
-  if (written && +written[2] >= 1 && +written[2] <= 12) return `${written[1]}-${written[2].padStart(2, "0")}`;
+  if (!s) return null;
+  const w = s.match(/^(\d{4})\s*[-./년]\s*(\d{1,2})(?!\d)(?:\s*[-./월]\s*(\d{1,2})(?!\d)\s*[일.]?)?/);
+  if (w && +w[2] >= 1 && +w[2] <= 12) {
+    // 적힌 글자를 그대로 따른다(시간대 계산으로 달이 바뀌지 않게).
+    const year = +w[1],
+      month = +w[2],
+      day = w[3] && +w[3] >= 1 && +w[3] <= 31 ? +w[3] : 0;
+    let hour = 0,
+      minute = 0,
+      second = 0,
+      zone = null;
+    const rest = day ? s.slice(w[0].length) : "";
+    const t = rest.match(
+      /^[\s,]*(?:\([^)]{1,4}\)|[월화수목금토일]요일)?[\s,T]*(오전|오후|am|pm)?\s*(\d{1,2})\s*(?::\s*(\d{2})(?:\s*:\s*(\d{2})(?:[.,]\d+)?)?|시(?:\s*(\d{1,2})\s*분)?(?:\s*(\d{1,2})\s*초)?)\s*(오전|오후|am|pm)?\s*(?:(z|utc|gmt|kst)(?![a-z]))?\s*([+-]\d{2}:?\d{2}|[+-]\d{1,2}(?![\d:]))?/i,
+    );
+    if (t) {
+      const half = (t[1] || t[7] || "").toLowerCase();
+      let h = +t[2];
+      const mi = +(t[3] ?? t[5] ?? 0),
+        se = +(t[4] ?? t[6] ?? 0);
+      const pm = half === "오후" || half === "pm",
+        am = half === "오전" || half === "am";
+      if ((pm || am) && h >= 1 && h <= 12) h = (h % 12) + (pm ? 12 : 0);
+      if (h <= 23 && mi <= 59 && se <= 59) {
+        hour = h;
+        minute = mi;
+        second = se;
+        zone = zoneMinutes(t[8], t[9]);
+      }
+    }
+    let time;
+    if (zone !== null) {
+      // 시간대가 적힌 시각은 그 시간대 기준의 절대 시각으로 비교한다.
+      time = Date.UTC(year, month - 1, day || 1, hour, minute, second) - zone * 60000;
+    } else time = new Date(year, month - 1, day || 1, hour, minute, second).getTime();
+    return { year, month, time };
+  }
   const t = Date.parse(s);
-  if (Number.isNaN(t)) return "";
+  if (Number.isNaN(t)) return null;
   const d = new Date(t);
   // 브라우저는 “3”이나 “12345” 같은 숫자도 날짜로 읽는다. 읽어 낸 해가 원문에 네 자리로 적혀 있을 때만 믿는다.
   const inText = (year) => year >= 1900 && year <= 2200 && new RegExp(`(^|\\D)${year}(\\D|$)`).test(s);
-  if (!inText(d.getFullYear()) && !inText(d.getUTCFullYear())) return "";
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  if (!inText(d.getFullYear()) && !inText(d.getUTCFullYear())) return null;
+  return { year: d.getFullYear(), month: d.getMonth() + 1, time: t };
+}
+// 원문에 적힌 작성일에서 “2026-09” 같은 해·달을 읽는다. 읽을 수 없으면 ""(지어내지 않는다).
+export function monthOf(value) {
+  const d = readDate(value);
+  return d ? `${d.year}-${String(d.month).padStart(2, "0")}` : "";
 }
 export const monthLabel = (key) => (key ? `${+key.slice(0, 4)}년 ${+key.slice(5)}월` : NO_MONTH);
 

@@ -8,4 +8,6 @@ export const LIMITS = Object.freeze({
   text: 20 * 1024 ** 2,
   post: 1024 ** 2,
   zip: 100 * 1024 ** 2,
+  // 엑셀 시트 하나에서 만드는 칸 수(내용이 있는 줄마다 그 줄의 마지막 내용 칸까지 센 합). 빈 줄은 세지 않는다.
+  sheetCells: 5000000,
 });

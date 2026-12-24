@@ -15,6 +15,7 @@ export const nameKey = (value) =>
     .toLowerCase();
 
 // 붙여 넣은 글에서 명단을 읽는다. 한 줄에 한 명, 또는 쉼표로 구분. 앞의 번호(“3”, “3.”, “3번”)는 번호로 떼어 둔다.
+// 학번처럼 긴 번호(“20301 김하늘”)도 통째로 번호로 보고, “1학년 3반 4번 김하늘”의 학년·반은 이름에 붙이지 않는다.
 // 표에서 복사한 줄(탭으로 나뉜 칸)은 숫자만 있는 칸을 건너뛰고 첫 글자 칸을 이름으로 본다.
 export function parseRoster(raw) {
   const students = [],
@@ -29,15 +30,21 @@ export function parseRoster(raw) {
     students.push({ no, name, key: nameKey(name) });
   };
   const entry = (piece) => {
-    const m = /^\s*[([]?\s*(\d{1,3})\s*[)\]]?\s*(?:번|[.:·-])?\s*(.*)$/s.exec(piece);
-    if (m && m[2].trim()) add(m[1], m[2]);
+    // 앞의 “N학년”, “N반”을 먼저 떼고, 이어지는 숫자(자릿수 제한 없이 통째로, “3-4” 같은 반-번호 포함)를 번호로 본다.
+    // 학년·반 표기는 숫자에 바로 붙어 있고 뒤가 빈칸·숫자·줄 끝일 때만이다(띄어 쓴 “3 반 4번”은 뒤에 번호가 올 때만).
+    // “1 반기문”, “1반기문”, “1 학년초”처럼 번호 뒤에 ‘반’·‘학년’으로 시작하는 이름이 오면 이름에서 떼어 내지 않는다.
+    const m =
+      /^\s*((?:\d{1,2}(?:학년(?=\s|\d|$)|\s+학년(?=\s*\d))\s*)?(?:\d{1,2}(?:반(?=\s|\d|$)|\s+반(?=\s*\d))\s*)?)[([]?\s*(?:(\d{1,10}(?:-\d{1,3})?)(?!\d)\s*[)\]]?\s*(?:번|[.:·-])?)?\s*(.*)$/s.exec(
+        piece,
+      );
+    if (m && (m[1] || m[2]) && m[3].trim()) add(m[2] || "", m[3]);
     else add("", piece);
   };
   for (const line of String(raw ?? "").split(/\r\n?|\n/)) {
     if (!line.trim()) continue;
     if (line.includes("\t")) {
       const cells = line.split("\t").map((c) => c.trim());
-      const no = /^\d{1,3}$/.test(cells[0]) ? cells[0] : "";
+      const no = /^\d{1,10}$/.test(cells[0]) ? cells[0] : "";
       const name = cells.find((c) => c && !/^\d+$/.test(c));
       if (name) no ? add(no, name) : entry(name);
     } else for (const piece of line.split(/[,;，、]/)) entry(piece);

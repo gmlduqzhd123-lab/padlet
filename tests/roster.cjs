@@ -103,6 +103,54 @@ const SECRET = "로스터전용";
     assert.match(unit.limit[1], /200명까지.*5명은 빠졌습니다/);
     pass("class list is read from numbered lines, comma lists and spreadsheet rows; headers, bare numbers, over-long lines and names past 200 are left out and reported");
 
+    // 1-2) 2026-12-24: 학번(4~6자리)과 “N반 N번” 꼴. 번호의 뒷자리나 ‘반’이 이름에 붙지 않아야 한다.
+    {
+      const ids = await page.evaluate(async (v) => {
+        const m = await import(`./assets/js/roster.js?v=${v}`);
+        const names = (raw) => m.parseRoster(raw).students.map((s) => (s.no ? s.no + ":" : "") + s.name);
+        const roster = m.parseRoster("20301 김하늘\n20302 이바다\n2314 박초록");
+        const posts = ["김하늘", "이바다", "박초록"].map((a, i) => ({ id: "p" + i, authorOriginal: a, titleOriginal: "" }));
+        const r = m.matchRoster(posts, roster.students);
+        return {
+          ids: names("20301 김하늘\n20302 이바다\n2314 박초록\n100001 정여섯"),
+          notes: roster.notes,
+          matched: [r.summary.matchedPosts, r.students.filter((s) => !s.count).length],
+          classNo: names("3반 4번 김하늘\n3반 최둘\n1학년 3반 12번 이바다\n2학년 박초록"),
+          glued: names("20301김하늘, 20302 이바다; 3-4 박초록"),
+          sheet: names("20301\t김하늘\n20302\t이바다\t남"),
+          old: names("1 김하늘\n12 이바다\n123 박초록\n(3) 최둘\n[4] 한셋\n5번 정넷\n6: 강다섯\n7-윤여섯\n8·임일곱\n9. 오여덟"),
+          plain: names("김하늘\n3반\n4번\n12345\nKim 2nd\n김 3"),
+          // 성이 ‘반’인 학생, ‘학년’으로 시작하는 별명: 번호 뒤의 ‘반’·‘학년’을 학급 표기로 떼어 내면 안 된다.
+          ban: names("1 반기문\n12 반하늘\n1반기문\n2. 반지수\n5번 반지수\n20301 반기문\n3반 반기문\n3반 7번 반기문\n7 반 아이\n1 학년초\n10 학년대표 김"),
+          spaced: names("3 반 4번 김하늘\n1 학년 3 반 12번 이바다\n3반4번 최둘"),
+          banMatched: (() => {
+            const list = m.parseRoster("1 반기문\n2 김하늘").students;
+            const res = m.matchRoster([{ id: "p0", authorOriginal: "반기문", titleOriginal: "" }], list);
+            return res.students.map((s) => `${s.no}:${s.name}:${s.status}`);
+          })(),
+        };
+      }, version);
+      assert.deepEqual(ids.ids, ["20301:김하늘", "20302:이바다", "2314:박초록", "100001:정여섯"]);
+      assert.deepEqual(ids.notes, []);
+      assert.deepEqual(ids.matched, [3, 0], "all three student-number lines must match their posts");
+      assert.deepEqual(ids.classNo, ["4:김하늘", "최둘", "12:이바다", "박초록"]);
+      assert.deepEqual(ids.glued, ["20301:김하늘", "20302:이바다", "3-4:박초록"]);
+      assert.deepEqual(ids.sheet, ["20301:김하늘", "20302:이바다"]);
+      // 전부터 읽던 꼴은 그대로다.
+      assert.deepEqual(ids.old, ["1:김하늘", "12:이바다", "123:박초록", "3:최둘", "4:한셋", "5:정넷", "6:강다섯", "7:윤여섯", "8:임일곱", "9:오여덟"]);
+      // 이름이 따로 없는 줄은 지어내지 않는다: 숫자만 있는 줄은 빼고, 나머지는 적힌 그대로 둔다.
+      assert.deepEqual(ids.plain, ["김하늘", "3반", "4번", "Kim 2nd", "김 3"]);
+      pass("student numbers of 4–6 digits (20301 김하늘, 2314 박초록) and ‘3반 4번 김하늘’ give the right names and match their posts; earlier formats still read the same");
+      assert.deepEqual(
+        ids.ban,
+        ["1:반기문", "12:반하늘", "1:반기문", "2:반지수", "5:반지수", "20301:반기문", "반기문", "7:반기문", "7:반 아이", "1:학년초", "10:학년대표 김"],
+        "a number followed by a name that starts with 반 or 학년 keeps both the number and the whole name",
+      );
+      assert.deepEqual(ids.spaced, ["4:김하늘", "12:이바다", "4:최둘"]);
+      assert.deepEqual(ids.banMatched, ["1:반기문:done", "2:김하늘:none"], "a student whose family name is 반 must be matched with their post");
+      pass("a family name 반 after the number (1 반기문, 12 반하늘, 1반기문) keeps its number and full name; ‘3반 반기문’ and spaced ‘3 반 4번’ still read as class labels");
+    }
+
     // 2) 견주기(계산만): 같은 이름, 표기 안의 이름, 겹치는 이름, 한 글자 이름, 제목, 직접 연결, 원문 불변.
     const match = await page.evaluate(async (v) => {
       const m = await import(`./assets/js/roster.js?v=${v}`);
