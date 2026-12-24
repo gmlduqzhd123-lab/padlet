@@ -3,7 +3,11 @@
 // document (one student per page, real PDF page counts from headless Chromium), the per-student files and ZIP
 // (paths, escaping, formula safety, pictures embedded as data only, originals copied byte for byte),
 // that display options and name masking are followed, the work file round trip, the size limit,
-// and that nothing is stored or sent. Fictional names and posts only.
+// and that nothing is stored or sent. Added 2026-12-24: pictures go into the print document and the
+// per-student files re-drawn (long side 1600px, no camera data), one student's action opens only that
+// student's pictures and only once, attachment names come from the uploaded file, the row keeps the
+// keyboard focus and shows a short result, and the size limit is judged before the files are built.
+// Fictional names and posts only.
 // Local temporary HTTP origin and headless Chromium; touch is emulated.
 // window.print is replaced by a counter: the real print dialog and a real printer are not exercised.
 const fs = require("fs"),
@@ -80,6 +84,50 @@ const ATTACHMENTS = [
   { name: "관찰.jpg", mimeType: "image/jpeg", buffer: FAKE_JPG },
   { name: "위험.svg", mimeType: "image/svg+xml", buffer: SVG },
 ];
+// 가상의 촬영 정보(EXIF: 기기 이름과 위치 칸)를 JPEG 맨 앞에 끼운다. 표식 글자가 결과물에 남는지로 따라갔는지를 가린다.
+const CAMERA = "FICTIONAL-CAMERA-7731";
+function withCameraData(jpeg) {
+  const model = Buffer.from(CAMERA + "\0");
+  const t = Buffer.alloc(200);
+  t.write("II", 0);
+  t.writeUInt16LE(42, 2);
+  t.writeUInt32LE(8, 4);
+  let o = 8;
+  t.writeUInt16LE(2, o);
+  o += 2;
+  // 기기 이름(Model)
+  t.writeUInt16LE(0x0110, o);
+  t.writeUInt16LE(2, o + 2);
+  t.writeUInt32LE(model.length, o + 4);
+  t.writeUInt32LE(60, o + 8);
+  o += 12;
+  // 위치 정보 묶음(GPS IFD)의 자리
+  t.writeUInt16LE(0x8825, o);
+  t.writeUInt16LE(4, o + 2);
+  t.writeUInt32LE(1, o + 4);
+  t.writeUInt32LE(100, o + 8);
+  model.copy(t, 60);
+  o = 100;
+  t.writeUInt16LE(2, o);
+  o += 2;
+  t.writeUInt16LE(1, o);
+  t.writeUInt16LE(2, o + 2);
+  t.writeUInt32LE(2, o + 4);
+  t.write("N\0", o + 8);
+  o += 12;
+  t.writeUInt16LE(2, o);
+  t.writeUInt16LE(5, o + 2);
+  t.writeUInt32LE(3, o + 4);
+  t.writeUInt32LE(140, o + 8);
+  [37, 1, 33, 1, 5959, 100].forEach((v, i) => t.writeUInt32LE(v, 140 + i * 4));
+  const body = Buffer.concat([Buffer.from("Exif\0\0"), t]);
+  const head = Buffer.alloc(4);
+  head.writeUInt16BE(0xffe1, 0);
+  head.writeUInt16BE(body.length + 2, 2);
+  return Buffer.concat([jpeg.subarray(0, 2), head, body, jpeg.subarray(2)]);
+}
+// 글모음 HTML 안에 담긴 그림들(바이트).
+const embedded = (html) => [...html.toString("utf8").matchAll(/src="data:image\/[a-z]+;base64,([^"]+)"/g)].map((m) => Buffer.from(m[1], "base64"));
 const TITLE = "묶음제목전용문장";
 const EVIL = "..\\..\\evil/../x:con";
 const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
@@ -172,6 +220,13 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
       });
     const rosterOff = () => page.evaluate(() => document.querySelector('#folioBasis option[value="roster"]').disabled);
     const afterPrint = () => page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    // 그림의 임시 주소가 아직 살아 있는지. 앱의 보안 정책(connect-src 'self')이 fetch(blob:)을 막으므로 그림으로 열어 본다.
+    const blobState = (url) =>
+      page.evaluate((u) => {
+        const img = new Image();
+        img.src = u;
+        return img.decode().then(() => "alive", () => "revoked");
+      }, url);
 
     // 1) 계산(화면 없이): 학생별로 나누기, 뼈대, 파일 내용과 경로.
     const unit = await page.evaluate(async (v) => {
@@ -253,7 +308,25 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
         wordBytes: [...withWord.files.get("02_나래/나래_글모음.docx")],
         wordReadme: read(withWord, "읽어주세요.txt"),
         html,
-        weight: [m.folioWeight(model, () => 300, true), m.folioWeight(model, () => 300, false), m.folioWeight(plain, () => 300, true)],
+        weight: [
+          [true, true],
+          [false, true],
+          [false, false],
+        ].map(([withFiles, withWord]) => m.folioWeight(model, { pictureSize: () => 300, fileSize: () => 500, withFiles, withWord })),
+        weightPlain: m.folioWeight(plain, { pictureSize: () => 300, fileSize: () => 500 }),
+        weightUnknown: m.folioWeight(model, { fileSize: () => 500 }),
+        // 그림을 준비하는 섞은 순서와, 남은 그림 한 장의 크기를 낮춰 잡는 어림.
+        orders: [0, 1, 2, 7, 40, 150].map((n) => m.sampleOrder(n)),
+        orderAgain: m.sampleOrder(150),
+        floors: [
+          Array(9).fill(400000),
+          Array(10).fill(400000),
+          [...Array(9).fill(100000), 5000000],
+          [300000, 500000, 400000, 350000, 450000, 300000, 500000, 400000, 350000, 450000],
+          Array.from({ length: 40 }, (_, i) => [300000, 500000, 400000, 350000, 450000][i % 5]),
+          [...Array(9).fill(400000), 0],
+        ].map((sizes) => m.pictureFloor(sizes)),
+        guess: m.FOLIO_GUESS,
         manyFolders: [many.students[0].folder, many.students[119].folder],
         untouched: JSON.stringify(posts) === frozen,
       };
@@ -334,10 +407,29 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert(!/<script|<b>|<i>/.test(unit.html));
     assert(unit.html.includes("&lt;script&gt;alert(1)&lt;/script&gt;\n=1+1 &amp; &quot;x&quot;"));
     assert(unit.html.includes("<h2>&lt;b&gt;&quot;마&quot;&lt;/b&gt;</h2>") && unit.html.includes("&lt;i&gt;제목&lt;/i&gt;"));
-    // 어림 크기: 그림(300바이트 1장)은 3분의 1쯤 불려 세고, 원본 5개는 넣을 때만 센다.
-    assert.equal(unit.weight[0] - unit.weight[1], 1500, "originals are counted only when they are copied");
-    assert(unit.weight[1] >= 400 && unit.weight[1] < 1500, String(unit.weight[1]));
-    assert.equal(unit.weight[2] - unit.weight[1], 1800 - 400, "a picture left out of the pages is copied as an original instead");
+    // 어림 크기는 실제로 쓰일 것만 센다. 다시 그린 그림(300바이트 1장)은 HTML에 3분의 4배(400)로, 워드 문서에 한 번(300) 들어간다.
+    // 원본(500바이트)은 넣을 때만, 실제로 복사되는 수(학생 폴더마다 한 번씩 4개)만큼 센다.
+    assert.deepEqual(unit.weight.map((w) => [w.pictures, w.originals]), [[700, 2000], [700, 0], [400, 0]]);
+    assert.equal(unit.copied[0] * 500, unit.weight[0].originals, "the estimate counts the originals that are really copied");
+    assert.equal(unit.weight[0].total - unit.weight[1].total, 2000, "originals are counted only when they are copied");
+    const words = unit.weight[1].total - 700;
+    assert(words > 0 && words < 2000, "the text share is small: " + words);
+    // 그림을 넣지 않으면 그림 몫은 없고, 그 그림도 원본 첨부로 복사된다(5개).
+    assert.deepEqual([unit.weightPlain.pictures, unit.weightPlain.originals, unit.copied[2]], [0, 2500, 5]);
+    // 아직 다시 그리지 않아 크기를 모르는 그림은 0으로 센다(부른 쪽이 ‘이상’이라고 적는다).
+    assert.deepEqual([unit.weightUnknown.pictures, unit.weightUnknown.originals], [0, 2000]);
+    // 그림을 준비하는 순서: 빠짐없이 한 번씩이고, 같은 수에는 늘 같은 순서다. 차례대로가 아니라 섞여 있어,
+    // 150장의 앞 10장이 앞쪽 학생에 몰리지 않고 다섯 구간 모두에서 나온다.
+    for (const order of unit.orders) assert.deepEqual([...order].sort((a, b) => a - b), order.map((_, i) => i), "every picture once: " + order.length);
+    assert.deepEqual(unit.orders[5], unit.orderAgain);
+    assert.deepEqual([...new Set(unit.orders[5].slice(0, 10).map((i) => Math.floor(i / 30)))].sort(), [0, 1, 2, 3, 4]);
+    // 남은 그림의 어림: 10장을 보기 전에는 모른다(0). 크기가 고르면 그 크기, 들쭉날쭉하면 평균보다 낮게,
+    // 유난히 큰 그림이 하나 섞였으면 그 그림에 끌려 올라가지 않는다. 많이 볼수록 평균(400000)에 가까워진다.
+    assert.deepEqual(unit.guess, { from: 10, margin: 1.1 });
+    assert.deepEqual(unit.floors.slice(0, 3), [0, 400000, 0]);
+    assert(unit.floors[3] > 300000 && unit.floors[3] < 340000, "ten uneven pictures: " + unit.floors[3]);
+    assert(unit.floors[4] > unit.floors[3] && unit.floors[4] < 400000, "forty uneven pictures: " + unit.floors[4]);
+    assert(unit.floors[5] < 250000, "a picture that could not be opened lowers the guess: " + unit.floors[5]);
     assert.deepEqual(unit.manyFolders, ["001_학생0", "120_학생119"]);
     assert.equal(unit.untouched, true);
     pass("unit: grouping by author (spacing and case merged) and by roster (order, same names, absent, unmatched), counts, safe file contents and paths, posts not modified");
@@ -415,13 +507,14 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert.equal(await page.locator("body > :not(.print-doc)").evaluateAll((els) => els.filter((el) => el.offsetParent || el.getClientRects().length).length), 0);
     await page.emulateMedia({ media: null });
     const blob = await page.evaluate(() => document.querySelector("#printDoc img").src);
+    assert.equal(await blobState(blob), "alive");
     // 실제 PDF: 학생 묶음 하나가 한 쪽씩(가상 자료는 모두 한 쪽에 들어가는 길이다).
     const allPdf = pdfPages(await page.pdf({ format: "A4" }));
     assert.equal(allPdf, 7);
     await afterPrint();
     assert.equal(await page.locator("#printDoc *").count(), 0);
     assert.equal(await page.evaluate(() => document.getElementById("printDoc").className), "print-doc");
-    assert.equal(await page.evaluate((u) => fetch(u).then(() => "alive", () => "revoked"), blob), "revoked");
+    assert.equal(await blobState(blob), "revoked");
     pass(`print document: one block per student (real PDF ${allPdf} pages for 7 blocks); hostile text stays text, PNG kept, unreadable picture and SVG listed by name only; cleared after printing`);
 
     // 4) 학생 한 명만 인쇄. 그 뒤에도 보통 인쇄(Ctrl+P)는 그대로다.
@@ -525,7 +618,11 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert(zip["02_=SUM(1,1)/첨부/P-0005_위험.svg"].equals(SVG));
     assert(zip["03_3번 이바다/첨부/P-0004_관찰.jpg"].equals(FAKE_JPG));
     const kimHtml = zip["04_김하늘/김하늘_글모음.html"].toString("utf8");
-    assert(kimHtml.includes(`src="data:image/png;base64,${PICTURE.toString("base64")}"`), "the picture is carried inside the file, byte for byte");
+    // 그림은 파일 안에 담기되 올린 원본이 아니라 다시 그린 그림이다. 같은 학생의 워드 문서에 든 그림과 같은 것이다.
+    const kimPictures = embedded(kimHtml);
+    assert.equal(kimPictures.length, 1, "the picture is carried inside the file");
+    assert(kimHtml.includes('<img alt="그림일기.png" src="data:image/png;base64,') && !kimPictures[0].equals(PICTURE), "re-drawn, not the uploaded bytes");
+    assert(kimPictures[0].equals(Buffer.from(fflate.unzipSync(new Uint8Array(zip["04_김하늘/김하늘_글모음.docx"]))["word/media/image1.png"])), "HTML and Word carry the same re-drawn picture");
     assert(kimHtml.includes(`<p class="kicker">${TITLE}</p>`) && kimHtml.includes("<h1>김하늘</h1>"));
     const hostile = zip["02_=SUM(1,1)/=SUM(1,1)_글모음.html"].toString("utf8");
     assert(!/<script|<img|<svg|<a |<iframe|javascript:/i.test(hostile), "hostile text must stay text and an SVG is never embedded");
@@ -700,13 +797,409 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert.deepEqual(await rows(), ["가온 글 1편 · 첨부 파일 1개", "나래 글 1편 · 첨부 파일 1개", "다솜 글 1편 · 첨부 파일 1개"]);
     await page.click("#folioZip");
     await page.waitForFunction(() => /넘어 ZIP 하나로 만들 수 없습니다/.test(document.getElementById("folioStatus").textContent));
-    assert.match(await text("folioStatus"), /100\s?MB를 넘어 ZIP 하나로 만들 수 없습니다\(어림 120.*‘첨부 파일도 ZIP에 넣기’나 ‘연결된 그림 넣기’를 끄거나, 글의 체크를 줄여/);
+    // 안내는 이 묶음에서 실제로 크기를 줄여 주는 방법만 적는다(그림이 없는 묶음에 그림을 끄라고 하지 않는다).
+    status = await text("folioStatus");
+    assert.match(status, /100\s?MB를 넘어 ZIP 하나로 만들 수 없습니다\(어림 120\s?MB\)\. ‘첨부 파일도 ZIP에 넣기’를 끄면 원본 첨부 120\s?MB가 빠집니다\. 글의 체크를 줄여 나눠 받거나, 학생 목록의 ‘파일 받기’·‘워드 받기’로 한 명씩 받을 수도 있습니다\.$/);
+    assert.doesNotMatch(status, /연결된 그림 넣기/);
     assert.equal(await page.locator("#folioZip").isDisabled(), false, "the buttons are released after a refusal");
     await page.locator("#folioFiles").uncheck();
     const small = await unzip();
     assert.equal(Object.keys(small).length, 11);
     await home();
     pass("the portfolio leaves nothing in browser storage, the ordinary ZIP or any request; a bundle over 100MB is refused with the way out, and works once originals are left out");
+
+    // 10) 휴대폰 사진: 인쇄 문서와 학생별 파일에는 다시 그린 그림(긴 변 1600px)이 들어가고 촬영 정보는 따라가지 않는다.
+    //     학생 한 명의 버튼은 그 학생의 그림만, 한 번만 연다. 첨부 이름은 올린 파일의 이름이다. 누른 줄에 포커스와 짧은 결과가 남는다.
+    // 가상 사진(JPEG). rough: 점마다 달라지는 정도(0~255). 클수록 실제 사진처럼 잘 줄지 않는다.
+    const photo = async (w, h, rough, seed) =>
+      Buffer.from(
+        await page.evaluate(
+          async ([w, h, rough, seed]) => {
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            const dots = ctx.createImageData(w, h);
+            let s = seed,
+              i = 0;
+            for (let y = 0; y < h; y++)
+              for (let x = 0; x < w; x++) {
+                s = (s * 1103515245 + 12345) & 0x7fffffff;
+                const n = (s >> 8) % (rough + 1);
+                dots.data[i++] = Math.min(255, ((x * 200) / w + n) | 0);
+                dots.data[i++] = Math.min(255, ((y * 200) / h + n) | 0);
+                dots.data[i++] = Math.min(255, 60 + n);
+                dots.data[i++] = 255;
+              }
+            ctx.putImageData(dots, 0, 0);
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            let out = "";
+            for (let k = 0; k < bytes.length; k += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(k, k + 0x8000));
+            return btoa(out);
+          },
+          [w, h, rough, seed],
+        ),
+        "base64",
+      );
+    const PHOTO_A = withCameraData(await photo(3000, 2000, 24, 7));
+    const PHOTO_B = withCameraData(await photo(2000, 3000, 24, 11));
+    const REPORT = Buffer.from("%PDF-1.4 fictional report");
+    assert(PHOTO_A.includes(CAMERA) && PHOTO_B.includes(CAMERA));
+    // 첨부 칸이 주소로 적힌 내보내기 파일(빈칸은 %20, 한글은 퍼센트 글자, 뒤에 ?token=…). 올린 파일과는 이름으로 연결된다.
+    const photoRows = [
+      "제목,본문,작성자,첨부",
+      "체험학습,가상 본문 하나,가온,photo-a.jpg",
+      "관찰 보고서,가상 본문 둘,나래,https://files.example.com/u/1/report%20final.pdf?token=abc123",
+      "나래의 사진,가상 본문 셋,나래,https://files.example.com/u/2/%EB%82%98%EB%9E%98%20%EC%82%AC%EC%A7%84.jpg?sig=zz",
+      // 올린 파일이 없는 첨부 넷: 이름이 다른 것 하나, 주소는 다르지만 파일 이름이 같은 것 둘(휴대폰 사진은 image.jpg가 흔하다), 같은 주소를 한 번 더.
+      '다솜의 글,가상 본문 넷,다솜,"https://files.example.com/u/3/%EB%AA%BB%20%EC%98%AC%EB%A6%B0%20%EA%B7%B8%EB%A6%BC.png?sig=1; https://files.example.com/u/1/image.jpg?sig=1; https://files.example.com/u/2/image.jpg?sig=2; https://files.example.com/u/2/image.jpg?sig=2"',
+    ];
+    await page.setInputFiles("#attachments", [
+      { name: "photo-a.jpg", mimeType: "image/jpeg", buffer: PHOTO_A },
+      { name: "나래 사진.jpg", mimeType: "image/jpeg", buffer: PHOTO_B },
+      { name: "report final.pdf", mimeType: "application/pdf", buffer: REPORT },
+    ]);
+    await page.setInputFiles("#dataFile", { name: "photos.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + photoRows.join("\n")) });
+    await page.waitForFunction(() => document.getElementById("metricTotal").textContent === "4");
+    await openFolio();
+    assert.deepEqual(await rows(), ["가온 글 1편 · 그림 1장", "나래 글 2편 · 그림 1장 · 첨부 파일 1개", "다솜 글 1편"]);
+    // 그림을 여는 횟수, 워드 문서를 묶는 횟수, 상태 줄에 적힌 글을 센다.
+    await page.evaluate(() => {
+      window.__opened = 0;
+      const open = window.createImageBitmap;
+      window.createImageBitmap = function (...args) {
+        window.__opened++;
+        return open.apply(this, args);
+      };
+      window.__zipped = 0;
+      const zipSync = window.fflate.zipSync;
+      window.fflate.zipSync = (...args) => {
+        window.__zipped++;
+        return zipSync(...args);
+      };
+      // 인쇄 문서에 넣은 그림의 바이트를 읽을 수 있게 임시 주소와 그 내용을 짝지어 둔다(앱의 보안 정책이 fetch(blob:)을 막는다).
+      window.__blobs = new Map();
+      const createObjectURL = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = (blob) => {
+        const url = createObjectURL(blob);
+        window.__blobs.set(url, blob);
+        return url;
+      };
+      window.__said = [];
+      const status = document.getElementById("folioStatus");
+      new MutationObserver(() => window.__said.push(status.textContent)).observe(status, { childList: true, characterData: true, subtree: true });
+      // 요약 줄도 알림 영역이다. 글이 바뀌지 않았는데 다시 쓰이면 결과 문구에 이어 한 번 더 읽힐 수 있다.
+      window.__summary = [];
+      const summary = document.getElementById("folioSummary");
+      new MutationObserver(() => window.__summary.push(summary.textContent)).observe(summary, { childList: true, characterData: true, subtree: true });
+    });
+    const opened = () => page.evaluate(() => window.__opened);
+    const said = () => page.evaluate(() => window.__said.splice(0));
+    const act = (label, what) => row(label).getByRole("button", { name: `${label}: ${what}` });
+    // 지금 포커스가 있는 곳과, 그 줄에 적힌 짧은 결과.
+    const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") || document.activeElement.tagName);
+    const noteOf = (label) => row(label).locator(".folio-row-result").allTextContents();
+    // 키보드로 누른다(포커스를 두고 Enter).
+    const pressPrint = async (label) => {
+      const before = await page.evaluate(() => window.__printCalls);
+      await act(label, "인쇄").focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction((n) => window.__printCalls > n, before);
+      await row(label).locator(".folio-row-result").waitFor();
+    };
+    const pressGrab = async (label, what) => {
+      await act(label, what).focus();
+      const [download] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
+      await page.waitForFunction(() => /다운로드가 시작되었습니다/.test(document.getElementById("folioStatus").textContent) && !document.body.classList.contains("is-busy"));
+      await row(label).locator(".folio-row-result").waitFor();
+      return fs.readFileSync(await download.path());
+    };
+    const printedPictures = () =>
+      page.evaluate(async () => {
+        const out = [];
+        for (const img of document.querySelectorAll("#printDoc img")) {
+          const bytes = new Uint8Array(await window.__blobs.get(img.src).arrayBuffer());
+          let text = "";
+          for (let k = 0; k < bytes.length; k += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(k, k + 0x8000));
+          out.push({ alt: img.alt, width: img.naturalWidth, height: img.naturalHeight, size: bytes.length, text });
+        }
+        return out;
+      });
+
+    // 가온 한 명만 인쇄: 가온의 그림 1장만 열고(나래의 사진은 열지 않는다), 인쇄 문서에는 다시 그린 그림이 들어간다.
+    await pressPrint("가온");
+    assert.equal(await opened(), 1, "only this student's picture is opened");
+    let shots = await printedPictures();
+    assert.deepEqual(shots.map((p) => [p.alt, p.width, p.height]), [["photo-a.jpg", 1600, 1067]]);
+    assert(shots[0].size < PHOTO_A.length / 2 && !shots[0].text.includes(CAMERA), "the print document carries the re-drawn picture, not the uploaded bytes");
+    let heard = await said();
+    assert(heard.includes("인쇄 문서를 만드는 중입니다… (그림 0/1)"), "a progress line while the picture is prepared: " + heard.join(" | "));
+    assert.equal(heard.filter((t) => t.startsWith("🖨️")).length, 1, "the result is written to the live status line once");
+    assert.equal(await focused(), "가온: 인쇄", "focus stays on the pressed button");
+    assert.deepEqual(await noteOf("가온"), [" 🖨️ 인쇄 창을 열었습니다"]);
+    assert.equal(await page.evaluate(() => !!document.querySelector(".folio-row-result").closest("[aria-live]")), false, "the short result is not announced a second time");
+    const shot = await page.evaluate(() => document.querySelector("#printDoc img").src);
+    assert.equal(await blobState(shot), "alive");
+    // 실제 PDF(헤드리스 Chromium)에도 촬영 정보가 없고, 원본을 그대로 넣었을 때보다 훨씬 작다. PDF를 만들고 나면 인쇄가 끝난 것으로 본다.
+    const photoPdf = await page.pdf({ format: "A4" });
+    assert(!photoPdf.includes(CAMERA) && photoPdf.length < PHOTO_A.length / 2, "PDF " + photoPdf.length + " bytes for a photo of " + PHOTO_A.length);
+    await afterPrint();
+    assert.equal(await blobState(shot), "revoked", "the temporary address is released after printing");
+
+    // 같은 학생의 파일·워드: 이미 그려 둔 그림을 쓰므로 다시 열지 않는다.
+    const oneHtml = await pressGrab("가온", "파일 받기");
+    assert.equal(await opened(), 1, "the picture is not opened a second time");
+    assert.deepEqual(embedded(oneHtml).map((b) => [b.includes(CAMERA), b.subarray(0, 3).toString("hex")]), [[false, "ffd8ff"]]);
+    assert.equal(await focused(), "가온: 파일 받기");
+    assert.deepEqual(await noteOf("가온"), [" ✅ 받기 시작"]);
+    heard = await said();
+    assert.equal(heard.filter((t) => t.startsWith("✅")).length, 1);
+    assert.doesNotMatch(heard.join("\n"), /저장했습니다|저장 완료|저장되었습니다/);
+    const oneWord = fflate.unzipSync(new Uint8Array(await pressGrab("가온", "워드 받기")));
+    assert.equal(await opened(), 1);
+    assert.equal(await focused(), "가온: 워드 받기");
+    assert(embedded(oneHtml)[0].equals(Buffer.from(oneWord["word/media/image1.jpeg"])), "HTML and Word carry the same re-drawn picture");
+    // 다른 학생: 처음 여는 그림이 있으면 기다리는 까닭을 보여 준다. 앞 학생 줄의 결과는 지운다.
+    await said();
+    const naraeWord = fflate.unzipSync(new Uint8Array(await pressGrab("나래", "워드 받기")));
+    assert.equal(await opened(), 2);
+    heard = await said();
+    assert(heard.includes("워드 문서를 만드는 중입니다… (그림 0/1)"), heard.join(" | "));
+    assert.deepEqual([await noteOf("가온"), await noteOf("나래"), await focused()], [[], [" ✅ 받기 시작"], "나래: 워드 받기"]);
+    // 학생 줄의 버튼을 네 번 누르는 동안 목록은 다시 그려졌지만, 글이 그대로인 요약 줄(알림 영역)은 다시 쓰이지 않았다.
+    assert.deepEqual(await page.evaluate(() => window.__summary), [], "the unchanged summary is not announced again after a row action");
+    assert(!Object.values(naraeWord).some((bytes) => Buffer.from(bytes).includes(CAMERA)));
+    // ‘글 보기’는 전처럼 포커스를 ‘전체 보기로 돌아가기’ 쪽으로 옮긴다(목록을 다시 그리면서 포커스를 도로 가져오지 않는다).
+    await act("나래", "글 보기").focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#onlyPostsBar").waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "onlyPostsClear");
+    await page.locator("#onlyPostsClear").click();
+    assert.deepEqual(await noteOf("나래"), [" ✅ 받기 시작"], "the result stays while nothing else was done");
+    // 세로로 긴 사진도 긴 변을 1600에 맞춘다.
+    await pressPrint("나래");
+    shots = await printedPictures();
+    assert.deepEqual(shots.map((p) => [p.alt, p.width, p.height]), [["나래 사진.jpg", 1067, 1600]]);
+    // 인쇄 문서의 첨부 이름: 올린 파일이 있으면 그 파일의 이름.
+    doc = await printed();
+    assert.deepEqual(doc.students[0].files, ["첨부 파일: report final.pdf"]);
+    await afterPrint();
+
+    // 학생별 ZIP: 모든 글모음(HTML·워드)에 촬영 정보가 없고, 그림을 다시 열지 않는다.
+    zip = await unzip();
+    assert.equal(await opened(), 2, "the bundle reuses the pictures prepared before");
+    assert.deepEqual(await noteOf("나래"), [], "a result on a row goes away when something else was done");
+    assert.deepEqual(Object.keys(zip).filter((n) => !n.includes("글모음")), ["02_나래/첨부/P-0002_report final.pdf", "학생별_목록.csv", "읽어주세요.txt"]);
+    assert(zip["02_나래/첨부/P-0002_report final.pdf"].equals(REPORT));
+    assert(!Object.keys(zip).some((n) => /%|token|\?/.test(n)), Object.keys(zip).join("\n"));
+    let pages = 0;
+    for (const [name, bytes] of Object.entries(zip)) {
+      if (name.endsWith(".html")) {
+        pages++;
+        for (const picture of embedded(bytes)) assert(!picture.includes(CAMERA) && !picture.equals(PHOTO_A) && !picture.equals(PHOTO_B), name + " carries camera data");
+      } else if (name.endsWith(".docx")) {
+        for (const [part, inner] of Object.entries(fflate.unzipSync(new Uint8Array(bytes)))) assert(!Buffer.from(inner).includes(CAMERA), `${name} ${part} carries camera data`);
+      } else if (!name.includes("/첨부/")) assert(!bytes.includes(CAMERA), name);
+    }
+    assert.equal(pages, 3);
+    assert(zip["01_가온/가온_글모음.html"].equals(oneHtml), "the single file equals the one in the bundle");
+    const naraeHtml = zip["02_나래/나래_글모음.html"];
+    assert.equal(embedded(naraeHtml).length, 1);
+    // 원본을 그대로 담았다면 HTML이 원본의 3분의 4배였다. 다시 그린 그림이라 원본보다 훨씬 작다.
+    assert(zip["01_가온/가온_글모음.html"].length < PHOTO_A.length / 2 && naraeHtml.length < PHOTO_B.length / 2, "the pages are much smaller than the uploaded photos");
+    assert(naraeHtml.toString("utf8").includes('<img alt="나래 사진.jpg"') && naraeHtml.toString("utf8").includes("첨부 파일: report final.pdf"));
+    const naraeTxt = zip["02_나래/나래_글모음.txt"].toString("utf8");
+    assert(naraeTxt.includes("첨부 파일: report final.pdf") && naraeTxt.includes("그림: 나래 사진.jpg") && !/%20|token|sig=/.test(naraeTxt), naraeTxt);
+    // 올린 파일이 없는 주소는 읽을 수 있는 이름으로 적는다. 주소가 다른 두 첨부는 적을 이름이 같아도 하나로 줄이지 않고 몇 개인지 적는다
+    // (올리지 못한 첨부가 실제보다 적어 보이지 않게). 같은 주소를 두 번 적은 것은 하나로 센다.
+    const LOST = "첨부 파일: 못 올린 그림.png (올린 파일 없음), image.jpg 2개 (올린 파일 없음)";
+    assert(zip["03_다솜/다솜_글모음.txt"].toString("utf8").includes(LOST + "\n"), zip["03_다솜/다솜_글모음.txt"].toString("utf8"));
+    assert(zip["03_다솜/다솜_글모음.html"].toString("utf8").includes(`<p class="files">${LOST}</p>`));
+    assert(fflate.strFromU8(fflate.unzipSync(new Uint8Array(zip["03_다솜/다솜_글모음.docx"]))["word/document.xml"]).includes(LOST));
+    let readme = zip["읽어주세요.txt"].toString("utf8");
+    assert.match(readme, /글모음\(HTML·워드\)에 넣은 그림은 앱이 긴 변 1600픽셀 이하로 다시 그린 것입니다\. 사진 파일 속 촬영 정보\(찍은 위치·기기 등\)는 따라오지 않습니다/);
+    assert.match(readme, /‘첨부’ 폴더의 원본 파일에는 파일 속 정보가 그대로 남아 있습니다\. 사진이라면 찍은 위치·기기 같은 촬영 정보가 들어 있을 수 있으니, 보내기 전에 확인하세요/);
+    // 따로 연 브라우저에서: 다시 그린 크기로 보인다.
+    const viewer = await browser.newContext();
+    const view = await viewer.newPage();
+    fs.writeFileSync(path.join(tmp, "narae.html"), naraeHtml);
+    await view.goto("file://" + path.join(tmp, "narae.html"));
+    assert.deepEqual(await view.evaluate(() => [...document.images].map((i) => [i.naturalWidth, i.naturalHeight])), [[1067, 1600]]);
+    await viewer.close();
+    // 그림을 넣지 않고 첨부만 넣으면 올린 사진이 ‘첨부’ 폴더에 그대로 들어간다. 그 파일에는 촬영 정보가 남아 있고 안내문이 그렇게 적는다.
+    await page.locator("#folioImages").uncheck();
+    // 수가 달라지면 요약 줄은 전처럼 바뀐다(한 번).
+    assert.deepEqual(await page.evaluate(() => window.__summary.splice(0)), ["학생 3명 · 글 4편 · 첨부 파일 3개"]);
+    zip = await unzip();
+    assert(zip["01_가온/첨부/P-0001_photo-a.jpg"].equals(PHOTO_A) && zip["02_나래/첨부/P-0003_나래 사진.jpg"].equals(PHOTO_B), "originals are copied as uploaded");
+    assert(zip["01_가온/첨부/P-0001_photo-a.jpg"].includes(CAMERA));
+    readme = zip["읽어주세요.txt"].toString("utf8");
+    assert.match(readme, /‘첨부’ 폴더의 원본 파일에는 파일 속 정보가 그대로 남아 있습니다/);
+    assert.doesNotMatch(readme, /다시 그린 것입니다/, "nothing is said about re-drawn pictures when none was put in");
+    // 원본도 넣지 않으면 그 말도 하지 않는다.
+    await page.locator("#folioFiles").uncheck();
+    zip = await unzip();
+    assert.doesNotMatch(zip["읽어주세요.txt"].toString("utf8"), /촬영 정보/);
+    assert(!Object.values(zip).some((bytes) => bytes.includes(CAMERA)));
+    await page.locator("#folioImages").check();
+    await page.locator("#folioFiles").check();
+    // 전체 인쇄에도 다시 그린 그림만 들어간다.
+    await print();
+    shots = await printedPictures();
+    assert.deepEqual(shots.map((p) => [p.alt, Math.max(p.width, p.height), p.text.includes(CAMERA)]), [["photo-a.jpg", 1600, false], ["나래 사진.jpg", 1600, false]]);
+    assert.equal(await opened(), 2);
+    assert.deepEqual((await printed()).students[2].files, [LOST]);
+    await afterPrint();
+    // 첨부 이름을 정하는 규칙(화면 없이).
+    const named = await page.evaluate(async (v) => {
+      const { attachmentName } = await import(`./assets/js/ui-print.js?v=${v}`);
+      const ref = (reference) => ({ reference, originalName: reference.split("/").at(-1) });
+      return [
+        attachmentName(ref("https://files.example.com/u/1/report%20final.pdf?token=abc123"), { path: "받은 파일/report final.pdf" }),
+        attachmentName(ref("https://files.example.com/u/1/report%20final.pdf?token=abc123"), null),
+        attachmentName(ref("사진/내그림.png"), null),
+        attachmentName(ref("https://example.com/view/abc?id=7"), null),
+        attachmentName(ref("https://example.com/%E0%A4%A.png"), null),
+        attachmentName(ref("https://example.com/a%0Ab.png?x=" + "y".repeat(300)), null),
+        attachmentName({ reference: "", originalName: "" }, null),
+        attachmentName(ref("x"), { name: "예시.png" }),
+      ];
+    }, version);
+    assert.deepEqual(named, ["report final.pdf", "report final.pdf", "내그림.png", "example.com/view/abc?id=7", "%E0%A4%A.png", "a b.png", "이름 없는 첨부", "예시.png"]);
+    // 그림을 다시 그릴 수 없는 아주 오래된 브라우저(흉내): 올린 원본을 글모음에 그대로 담지 않고 첨부 파일로 적으며, 그렇게 했다고 알린다.
+    const oldPage = await context.newPage();
+    oldPage.setDefaultTimeout(Number(process.env.PADLET_TEST_TIMEOUT || 30000));
+    oldPage.on("pageerror", (e) => pageErrors.push(String(e)));
+    await oldPage.addInitScript(fakePrint);
+    await oldPage.addInitScript(() => {
+      window.createImageBitmap = undefined;
+    });
+    await oldPage.goto(site + "index.html");
+    await oldPage.waitForFunction(() => document.documentElement.dataset.appReady === "1");
+    await oldPage.setInputFiles("#attachments", { name: "photo-a.jpg", mimeType: "image/jpeg", buffer: PHOTO_A });
+    await oldPage.setInputFiles("#dataFile", { name: "photos.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + photoRows.slice(0, 2).join("\n")) });
+    await oldPage.waitForFunction(() => document.getElementById("metricTotal").textContent === "1");
+    await oldPage.locator("#folioDrawer > summary").click();
+    await oldPage.locator("#folioList li").first().waitFor();
+    const oldGrab = async (locator) => {
+      const [download] = await Promise.all([oldPage.waitForEvent("download"), locator.click()]);
+      return fs.readFileSync(await download.path());
+    };
+    const oldHtml = await oldGrab(oldPage.getByRole("button", { name: "가온: 파일 받기" }));
+    assert(!oldHtml.includes("<img") && !oldHtml.includes(CAMERA) && oldHtml.includes("첨부 파일: photo-a.jpg"), "the uploaded bytes are never embedded as they are");
+    assert.match(await oldPage.locator("#folioStatus").textContent(), /\(글 1편, 그림 0장 포함\).*이 브라우저에서는 그림을 다시 그릴 수 없어, 그림 1장은 글모음에 넣지 못하고 첨부 파일로 적었습니다\./);
+    const oldZip = fflate.unzipSync(new Uint8Array(await oldGrab(oldPage.locator("#folioZip"))));
+    assert(Buffer.from(oldZip["01_가온/첨부/P-0001_photo-a.jpg"]).equals(PHOTO_A), "the original goes to the 첨부 folder instead");
+    assert(!Buffer.from(oldZip["01_가온/가온_글모음.html"]).includes(CAMERA));
+    const oldReadme = fflate.strFromU8(oldZip["읽어주세요.txt"]);
+    assert(/그림 0장 · 원본 첨부 파일 1개/.test(oldReadme) && !/다시 그린 것입니다/.test(oldReadme) && /‘첨부’ 폴더의 원본 파일에는 파일 속 정보가 그대로 남아 있습니다/.test(oldReadme), oldReadme);
+    // 인쇄는 전처럼 된다(인쇄 문서는 파일로 건네지지 않는다).
+    await oldPage.getByRole("button", { name: "가온: 인쇄" }).click();
+    await oldPage.waitForFunction(() => window.__printCalls === 1);
+    assert.equal(await oldPage.locator("#printDoc img").count(), 1);
+    await oldPage.close();
+    await home();
+    pass("phone photos: print and per-student files carry re-drawn pictures (long side 1600px, no camera data, originals only in 첨부 and said so); one student's buttons open only that student's picture, once, with a progress line; names come from the uploaded file; focus and a short result stay on the pressed row; a browser that cannot re-draw lists the picture as an attachment instead of embedding the original");
+
+    // 11) 100MB 한도는 무거운 일을 하기 전에, 실제로 쓰일 크기(HTML 3분의 4배 + 워드 문서 몫)로 가린다.
+    //     이미 1600px 이하인 거친 그림 한 장을 여러 학생의 글에 연결한다. HTML 몫만으로는 한도 안이지만 워드 몫을 더하면 넘는 크기다.
+    const ROUGH = await photo(1600, 1200, 255, 3);
+    const classSize = Math.floor((70 * 1024 * 1024) / ROUGH.length);
+    assert(classSize >= 10 && classSize <= 90, "class size " + classSize);
+    assert(Math.ceil((ROUGH.length * 4) / 3) * classSize < 100 * 1024 * 1024, "the pages alone would fit");
+    const roughRows = ["제목,본문,작성자,첨부", ...Array.from({ length: classSize }, (_, i) => `글${i + 1},가상 본문,학생${String(i + 1).padStart(2, "0")},rough.jpg`)];
+    await page.setInputFiles("#attachments", { name: "rough.jpg", mimeType: "image/jpeg", buffer: ROUGH });
+    await page.setInputFiles("#dataFile", { name: "rough.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + roughRows.join("\n")) });
+    await page.waitForFunction((n) => document.getElementById("metricTotal").textContent === n, String(classSize));
+    await openFolio();
+    await page.evaluate(() => {
+      window.__zipped = 0;
+      window.__opened = 0;
+    });
+    await page.click("#folioZip");
+    await page.waitForFunction(() => /넘어 ZIP 하나로 만들 수 없습니다/.test(document.getElementById("folioStatus").textContent));
+    assert.deepEqual(await page.evaluate(() => [window.__zipped, window.__opened]), [0, 1], "refused before any Word file is built, after opening the one picture");
+    status = await text("folioStatus");
+    // 원본 첨부가 없는 묶음이므로 ‘첨부 파일도 ZIP에 넣기’만 끄라는 말은 하지 않는다. 그림을 빼는 방법과 한 명씩 받는 방법을 적는다.
+    assert.match(status, /100\s?MB를 넘어 ZIP 하나로 만들 수 없습니다\(어림 1\d\d\s?MB\)\. 그림을 빼려면 ‘연결된 그림 넣기’와 ‘첨부 파일도 ZIP에 넣기’를 함께 꺼 주세요\(그림 넣기만 끄면 그림 원본이 ‘첨부’ 폴더에 들어갑니다\)\. 글의 체크를 줄여 나눠 받거나, 학생 목록의 ‘파일 받기’·‘워드 받기’로 한 명씩 받을 수도 있습니다\.$/);
+    assert.doesNotMatch(status, /원본 첨부 \d/);
+    assert.equal(await page.locator("#folioZip").isDisabled(), false);
+    // 원본 첨부를 이미 끈 상태라면 그림 넣기만 끄면 된다고 적는다.
+    await page.locator("#folioFiles").uncheck();
+    await page.click("#folioZip");
+    await page.waitForFunction(() => /‘연결된 그림 넣기’를 끄면 그림이 빠집니다\./.test(document.getElementById("folioStatus").textContent));
+    assert.equal(await page.evaluate(() => window.__zipped), 0);
+    // 안내대로 하면 된다: 한 명씩 받기, 그림을 빼고 받기.
+    const oneOfMany = await grab(act("학생01", "파일 받기"));
+    assert.equal(embedded(oneOfMany).length, 1);
+    await page.locator("#folioImages").uncheck();
+    zip = await unzip();
+    assert.equal(Object.keys(zip).filter((n) => n.endsWith(".html")).length, classSize);
+    assert(!Object.keys(zip).some((n) => n.includes("/첨부/")) && !zip["01_학생01/학생01_글모음.html"].includes("<img"));
+    await home();
+
+    // 사진이 아주 많은 묶음: 다 그려 봐야 크기를 아는 그림을 끝까지 열지 않는다. 섞은 순서로 10장을 그려 보고,
+    // 남은 그림을 낮춰 잡아도 한도를 넉넉히 넘으면 거기서 멈추고 ‘넘는다’가 아니라 ‘넘을 것으로 보인다’고 알린다.
+    // 가상 사진 40장을 학생 여럿이 나눠 쓴다(전체 어림 150MB쯤). 10장까지 실제로 그린 몫만으로는 한도의 절반도 안 된다.
+    const SMALL = await photo(800, 600, 255, 5);
+    const perUse = (SMALL.length * 7) / 3;
+    const sharing = Math.ceil((150 * 1024 * 1024) / (40 * perUse));
+    assert(sharing >= 2 && sharing <= 12 && 10 * sharing * perUse < 60 * 1024 * 1024, `sharing ${sharing}, picture ${SMALL.length} bytes`);
+    const two = (n) => String(n).padStart(2, "0");
+    const manyRows = ["제목,본문,작성자,첨부"];
+    for (let i = 0; i < 40; i++) for (let k = 0; k < sharing; k++) manyRows.push(`글,가상 본문,학생${two(i + 1)}-${k + 1},many-${two(i + 1)}.jpg`);
+    // 같은 그림이지만 파일마다 끝에 한 바이트를 달리 붙여 서로 다른 파일로 둔다(그림 뒤의 바이트는 그릴 때 무시된다).
+    const manyFiles = Array.from({ length: 40 }, (_, i) => ({ name: `many-${two(i + 1)}.jpg`, mimeType: "image/jpeg", buffer: Buffer.concat([SMALL, Buffer.from([i])]) }));
+    await page.setInputFiles("#attachments", manyFiles);
+    await page.setInputFiles("#dataFile", { name: "many.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + manyRows.join("\n")) });
+    await page.waitForFunction((n) => document.getElementById("metricTotal").textContent === n, String(40 * sharing));
+    await openFolio();
+    assert.match(await text("folioSummary"), new RegExp(`^학생 ${40 * sharing}명 · 글 ${40 * sharing}편 · 그림 ${40 * sharing}장$`));
+    await page.evaluate(() => {
+      window.__zipped = 0;
+      window.__opened = 0;
+    });
+    await page.click("#folioZip");
+    await page.waitForFunction(() => /넘을 것으로 보여|넘어 ZIP 하나로/.test(document.getElementById("folioStatus").textContent));
+    status = await text("folioStatus");
+    assert.match(status, /^학생별 묶음이 100\s?MB를 넘을 것으로 보여 남은 그림을 열지 않고 멈췄습니다\(그림 40장 가운데 10장을 다시 그려 보고 낮춰 잡은 어림 1\d\d\s?MB\)\. 그림을 빼려면 ‘연결된 그림 넣기’와 ‘첨부 파일도 ZIP에 넣기’를 함께 꺼 주세요/);
+    assert.match(status, /한 명씩 받을 수도 있습니다\.$/);
+    assert.deepEqual(await page.evaluate(() => [window.__opened, window.__zipped]), [10, 0], "stopped after ten of forty pictures, before any Word file");
+    assert.equal(await page.locator("#folioZip").isDisabled(), false);
+    // 다시 눌러도 이미 그려 본 그림으로 바로 알린다(그림을 더 열지 않는다).
+    await page.evaluate(() => document.getElementById("folioStatus").replaceChildren());
+    await page.click("#folioZip");
+    await page.waitForFunction(() => /넘을 것으로 보여/.test(document.getElementById("folioStatus").textContent));
+    assert.equal(await page.evaluate(() => window.__opened), 10);
+    // 안내대로 한 명씩 받는 것은 된다.
+    assert.equal(embedded(await grab(act("학생01-1", "파일 받기"))).length, 1);
+    await home();
+
+    // 미리 멈추는 어림이 될 묶음을 잘못 거절하지 않는다. 앞 번호 학생 10명만 큰 사진을 올리고, 나머지 30장은 아주 작은 그림을
+    // 학생 다섯 명씩이 함께 쓴 반: 차례대로 앞의 10장만 보고 어림하면 한도를 넘는다고 잘못 볼 묶음이지만 실제로는 넉넉히 들어간다.
+    const tinyShare = Math.ceil((140 * 1024 * 1024) / (30 * perUse));
+    const mixedRows = ["제목,본문,작성자,첨부"];
+    for (let i = 0; i < 10; i++) mixedRows.push(`글,가상 본문,가온${two(i + 1)},many-${two(i + 1)}.jpg`);
+    for (let i = 0; i < 30; i++) for (let k = 0; k < tinyShare; k++) mixedRows.push(`글,가상 본문,나래${two(i + 1)}-${two(k + 1)},tiny-${two(i + 1)}.png`);
+    await page.setInputFiles("#attachments", [
+      ...manyFiles.slice(0, 10),
+      ...Array.from({ length: 30 }, (_, i) => ({ name: `tiny-${two(i + 1)}.png`, mimeType: "image/png", buffer: png(40, 30, [100 + i, 150, 200]) })),
+    ]);
+    await page.setInputFiles("#dataFile", { name: "mixed.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + mixedRows.join("\n")) });
+    await page.waitForFunction((n) => document.getElementById("metricTotal").textContent === n, String(10 + 30 * tinyShare));
+    await openFolio();
+    // 큰 사진을 올린 학생들이 목록의 맨 앞이다(그림을 차례대로 열었다면 앞의 10장이 모두 큰 사진).
+    assert.deepEqual((await rows()).slice(0, 11), [...Array.from({ length: 10 }, (_, i) => `가온${two(i + 1)} 글 1편 · 그림 1장`), "나래01-01 글 1편 · 그림 1장"]);
+    await page.evaluate(() => {
+      window.__opened = 0;
+    });
+    zip = await unzip();
+    assert.equal(await page.evaluate(() => window.__opened), 40, "every picture was prepared");
+    assert.equal(Object.keys(zip).filter((n) => n.endsWith(".html")).length, 10 + 30 * tinyShare);
+    assert.equal(embedded(zip["001_가온01/가온01_글모음.html"]).length, 1);
+    await home();
+    pass(`size limit: a bundle whose pages alone would fit (${classSize} students sharing one rough picture) is refused before any Word file is built because the Word share is counted; the advice names only what helps, and following it works; with many pictures the refusal comes after a sample of ten (said as a guess), and a class whose first ten pictures are the only big ones is not refused`);
 
     // 100편 보드: 인쇄 묶음 수와 화면의 수가 같다.
     await page.setInputFiles("#dataFile", fixture("가상100.csv"));
@@ -727,7 +1220,7 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert.deepEqual(external, []);
     await context.close();
 
-    // 10) 휴대폰(390px, 터치 흉내): 가로 넘침 없음, 누를 곳 44px 이상, 입력 글자 16px.
+    // 12) 휴대폰(390px, 터치 흉내): 가로 넘침 없음, 누를 곳 44px 이상, 입력 글자 16px.
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const mp = await phone.newPage();
     mp.setDefaultTimeout(Number(process.env.PADLET_TEST_TIMEOUT || 30000));

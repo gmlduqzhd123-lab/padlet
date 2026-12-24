@@ -6,7 +6,7 @@ import { S } from "./ui-state.js?v=2026.12.18-9";
 import { $, text, node } from "./ui-dom.js?v=2026.12.18-9";
 import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-9";
 import { setBusy } from "./ui-project.js?v=2026.12.18-9";
-import { clearCustomPrint, startCustomPrint, linkedImages, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-9";
+import { clearCustomPrint, startCustomPrint, linkedImages, printPictures, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-9";
 
 const FIELDS = ["bookTitle", "bookSubtitle", "bookEditor", "bookDate", "bookPreface"];
 const CHOICES = ["bookGroup", "bookBreak", "bookToc", "bookImages", "bookLarge"];
@@ -123,8 +123,9 @@ function outlineItem(line) {
 }
 
 // 인쇄 전용 문서를 만든다. 글자는 모두 textContent로 넣는다(원문은 믿지 않는 자료다).
-function buildBook() {
-  const { settings, model } = bookNow();
+// ready: printPictures()가 준비한 그림(파일 ID → 그림 또는 null). 올린 원본이 아니라 다시 그린 그림을 넣는다.
+// 돌려주는 값: { pictures(넣은 그림), missing(열 수 없어 넣지 못한 그림 수) }
+function buildBook({ settings, model }, ready) {
   const doc = startCustomPrint("book", `book-doc book-break-${settings.breaks}` + (settings.large ? " book-large" : ""));
 
   const cover = node("section");
@@ -157,6 +158,7 @@ function buildBook() {
   }
 
   const pictures = [];
+  let missing = 0;
   for (const c of model.chapters) {
     const chapter = node("section");
     chapter.className = "book-chapter";
@@ -185,7 +187,11 @@ function buildBook() {
         piece.append(body);
       }
       for (const pic of p.images) {
-        const made = pictureFigure(pic.assetId, pic.name, "book-figure");
+        const made = pictureFigure(ready.get(pic.assetId), pic.name, "book-figure");
+        if (!made) {
+          missing++;
+          continue;
+        }
         piece.append(made.figure);
         pictures.push(made);
       }
@@ -198,7 +204,7 @@ function buildBook() {
     }
     doc.append(chapter);
   }
-  return { model, pictures };
+  return { pictures, missing };
 }
 
 $("bookPrint").onclick = async () => {
@@ -206,8 +212,13 @@ $("bookPrint").onclick = async () => {
   setBusy(true);
   try {
     checkSave();
-    const { model, pictures } = buildBook();
-    const dropped = await settlePictures(pictures);
+    const now = bookNow();
+    const { model } = now;
+    const ids = [...new Set(model.chapters.flatMap((c) => c.pieces.flatMap((p) => p.images.map((pic) => pic.assetId))))];
+    // 그림을 다시 그리는 동안(사진이 많으면 몇 초) 기다리는 까닭이 보이게 한다. 이미 그려 둔 그림뿐이면 문구 없이 바로 넘어간다.
+    const ready = await printPictures(ids, (done, all) => text("bookStatus", `문집 인쇄 문서를 만드는 중입니다… (그림 ${done}/${all})`));
+    const { pictures, missing } = buildBook(now, ready);
+    const dropped = missing + (await settlePictures(pictures));
     text(
       "bookStatus",
       `🖨️ 글 ${model.pieces}편으로 엮은 문집의 인쇄 창을 열었습니다. PDF로 남기려면 인쇄 창의 대상(프린터)에서 ‘PDF로 저장’을 고르세요. 실제 인쇄·저장 여부는 앱이 확인하지 못합니다.` +

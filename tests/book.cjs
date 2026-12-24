@@ -3,6 +3,8 @@
 // that the display options (author, date, comments, name masking) and list order are followed,
 // linked pictures (PNG kept, unreadable file dropped and reported, SVG never drawn), real PDF page counts
 // made by headless Chromium, the work file round trip, and that nothing is stored or sent.
+// Added 2026-12-24: a phone-sized photo goes into the print document re-drawn (long side 1600px, no camera
+// data, shared with the Word file), with a progress line, under the uploaded file's name.
 // Fictional names and posts only. Local temporary HTTP origin and headless Chromium; touch is emulated.
 // window.print is replaced by a counter: the real print dialog and a real printer are not exercised.
 const fs = require("fs"),
@@ -73,6 +75,26 @@ const ATTACHMENTS = [
   { name: "실험.jpg", mimeType: "image/jpeg", buffer: Buffer.from("fictional bytes, not a picture") },
   { name: "위험.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="window.bad=3"><rect width="9" height="9"/></svg>') },
 ];
+// 가상의 촬영 정보(EXIF의 기기 이름 한 칸)를 JPEG 맨 앞에 끼운다. 표식 글자가 결과물에 남는지로 따라갔는지를 가린다.
+const CAMERA = "FICTIONAL-CAMERA-4402";
+function withCameraData(jpeg) {
+  const model = Buffer.from(CAMERA + "\0");
+  const t = Buffer.alloc(26 + model.length);
+  t.write("II", 0);
+  t.writeUInt16LE(42, 2);
+  t.writeUInt32LE(8, 4);
+  t.writeUInt16LE(1, 8);
+  t.writeUInt16LE(0x0110, 10);
+  t.writeUInt16LE(2, 12);
+  t.writeUInt32LE(model.length, 14);
+  t.writeUInt32LE(26, 18);
+  model.copy(t, 26);
+  const body = Buffer.concat([Buffer.from("Exif\0\0"), t]);
+  const head = Buffer.alloc(4);
+  head.writeUInt16BE(0xffe1, 0);
+  head.writeUInt16BE(body.length + 2, 2);
+  return Buffer.concat([jpeg.subarray(0, 2), head, body, jpeg.subarray(2)]);
+}
 const PREFACE = "한 해 동안 쓴 글을 모았습니다.\n\n머리말전용문장 을 여기에 적습니다.";
 const SECRET = "머리말전용문장";
 const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
@@ -148,6 +170,13 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
         };
       });
     const afterPrint = () => page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    // 그림의 임시 주소가 아직 살아 있는지. 앱의 보안 정책(connect-src 'self')이 fetch(blob:)을 막으므로 그림으로 열어 본다.
+    const blobState = (url) =>
+      page.evaluate((u) => {
+        const img = new Image();
+        img.src = u;
+        return img.decode().then(() => "alive", () => "revoked");
+      }, url);
 
     // 1) 뼈대 계산(화면 없이): 설정 다듬기, 섹션별·글쓴이별·묶지 않기, 번호, 없는 정보는 지어내지 않음.
     const unit = await page.evaluate(async (v) => {
@@ -291,10 +320,11 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert.equal(await page.locator("body > :not(.print-doc)").evaluateAll((els) => els.filter((el) => el.offsetParent || el.getClientRects().length).length), 0);
     await page.emulateMedia({ media: null });
     const blob = await page.evaluate(() => document.querySelector("#printDoc img").src);
+    assert.equal(await blobState(blob), "alive");
     await afterPrint();
     assert.equal(await page.locator("#printDoc *").count(), 0);
     assert.equal(await page.evaluate(() => document.getElementById("printDoc").className), "print-doc");
-    assert.equal(await page.evaluate((u) => fetch(u).then(() => "alive", () => "revoked"), blob), "revoked");
+    assert.equal(await blobState(blob), "revoked");
     pass("print document: cover, preface, contents and chapters in order; hostile text stays text, PNG kept, unreadable picture dropped and reported, SVG not drawn; cleared after printing");
 
     // 4) ‘표시·저장 옵션’을 따른다: 댓글, 작성일, 작성자, 이름 가리기. 글쓴이별 묶음.
@@ -506,13 +536,110 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     await afterPrint();
     pass("a 100-post board is bound whole (contents and body); a board without sections or authors is bound without chapter headings or invented names");
 
+    // 10) 휴대폰 사진: 인쇄 문서에는 올린 원본이 아니라 다시 그린 그림(긴 변 1600px)이 들어간다. 워드와 같은 그림을 함께 쓴다.
+    await page.locator(".reset-btn:visible").first().click();
+    await page.locator("#startScreen").waitFor({ state: "visible" });
+    // 가상 사진(3000×2000 JPEG, 점마다 조금씩 다른 색).
+    const PHOTO = withCameraData(
+      Buffer.from(
+        await page.evaluate(async () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 3000;
+          canvas.height = 2000;
+          const ctx = canvas.getContext("2d");
+          const dots = ctx.createImageData(3000, 2000);
+          let s = 5,
+            i = 0;
+          for (let y = 0; y < 2000; y++)
+            for (let x = 0; x < 3000; x++) {
+              s = (s * 1103515245 + 12345) & 0x7fffffff;
+              const n = (s >> 8) % 25;
+              dots.data[i++] = (x / 15 + n) | 0;
+              dots.data[i++] = (y / 10 + n) | 0;
+              dots.data[i++] = 60 + n;
+              dots.data[i++] = 255;
+            }
+          ctx.putImageData(dots, 0, 0);
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          let out = "";
+          for (let k = 0; k < bytes.length; k += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(k, k + 0x8000));
+          return btoa(out);
+        }),
+        "base64",
+      ),
+    );
+    assert(PHOTO.includes(CAMERA));
+    // 첨부 칸이 주소로 적힌 내보내기 파일. 올린 파일과는 이름으로 연결된다.
+    await page.setInputFiles("#attachments", { name: "학급 사진.jpg", mimeType: "image/jpeg", buffer: PHOTO });
+    await page.setInputFiles("#dataFile", {
+      name: "photo.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from('\ufeff"제목","본문","첨부"\r\n"소풍 사진","가상 본문 하나","https://files.example.com/a/%ED%95%99%EA%B8%89%20%EC%82%AC%EC%A7%84.jpg?token=zz"\r\n"둘째 글","가상 본문 둘",""\r\n'),
+    });
+    await page.waitForFunction(() => document.getElementById("metricTotal").textContent === "2");
+    await openBook();
+    assert.match(await text("bookSummary"), /그림 1장/);
+    await page.evaluate(() => {
+      window.__opened = 0;
+      const open = window.createImageBitmap;
+      window.createImageBitmap = function (...args) {
+        window.__opened++;
+        return open.apply(this, args);
+      };
+      // 인쇄 문서에 넣은 그림의 바이트를 읽을 수 있게 임시 주소와 그 내용을 짝지어 둔다.
+      window.__blobs = new Map();
+      const createObjectURL = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = (blob) => {
+        const url = createObjectURL(blob);
+        window.__blobs.set(url, blob);
+        return url;
+      };
+      window.__said = [];
+      const status = document.getElementById("bookStatus");
+      new MutationObserver(() => window.__said.push(status.textContent)).observe(status, { childList: true, characterData: true, subtree: true });
+    });
+    const shotOf = () =>
+      page.evaluate(async () => {
+        const img = document.querySelector("#printDoc img");
+        const bytes = new Uint8Array(await window.__blobs.get(img.src).arrayBuffer());
+        let out = "";
+        for (let k = 0; k < bytes.length; k += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(k, k + 0x8000));
+        return { src: img.src, alt: img.alt, size: [img.naturalWidth, img.naturalHeight], count: document.querySelectorAll("#printDoc img").length, bytes: btoa(out) };
+      });
+    await printBook();
+    let shot = await shotOf();
+    const drawn = Buffer.from(shot.bytes, "base64");
+    assert.deepEqual([shot.count, shot.alt, shot.size], [1, "학급 사진.jpg", [1600, 1067]], "re-drawn to a long side of 1600px, named after the uploaded file");
+    assert(drawn.length < PHOTO.length / 2 && !drawn.includes(CAMERA), `the print document carries the re-drawn picture (${drawn.length} bytes), not the uploaded ${PHOTO.length} bytes`);
+    let heard = await page.evaluate(() => window.__said.splice(0));
+    assert(heard.includes("문집 인쇄 문서를 만드는 중입니다… (그림 0/1)"), "a progress line while the picture is prepared: " + heard.join(" | "));
+    assert.equal(await blobState(shot.src), "alive");
+    // 실제 PDF(헤드리스 Chromium)에도 촬영 정보가 없고 원본보다 훨씬 작다. PDF를 만들고 나면 인쇄가 끝난 것으로 본다.
+    const photoPdf = await page.pdf({ format: "A4" });
+    assert(!photoPdf.includes(CAMERA) && photoPdf.length < PHOTO.length / 2, "PDF " + photoPdf.length + " bytes for a photo of " + PHOTO.length);
+    await afterPrint();
+    assert.equal(await blobState(shot.src), "revoked", "the temporary address is released after printing");
+    // 다시 인쇄하거나 워드로 저장해도 그림을 다시 열지 않고, 같은 그림을 쓴다.
+    await printBook();
+    shot = await shotOf();
+    assert(Buffer.from(shot.bytes, "base64").equals(drawn));
+    heard = await page.evaluate(() => window.__said.splice(0));
+    assert(!heard.some((t) => /그림 \d+\/\d+/.test(t)), "nothing to wait for the second time: " + heard.join(" | "));
+    await afterPrint();
+    const bookWord = fflate.unzipSync(new Uint8Array(await grab("#bookDocx")));
+    assert(Buffer.from(bookWord["word/media/image1.jpeg"]).equals(drawn), "the Word file carries the same re-drawn picture");
+    assert.equal(await page.evaluate(() => window.__opened), 1, "the photo is opened once for print and Word together");
+    assert.match(await text("bookStatus"), /_문집\.docx' 다운로드가 시작되었습니다/);
+    pass("a phone photo (3000×2000) goes into the print book re-drawn at 1600px without camera data, with a progress line, and is opened once for print and Word together; the temporary address is released after printing");
+
     // 가상의 공격 글(<img onerror>, <script>, SVG onload)이 들어 있었지만 실행되지 않았다.
     assert.equal(await page.evaluate(() => window.bad), undefined);
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(external, []);
     await context.close();
 
-    // 10) 휴대폰(390px, 터치 흉내): 가로 넘침 없음, 누를 곳 44px 이상, 입력 글자 16px, 입력 칸 한 줄에 하나.
+    // 11) 휴대폰(390px, 터치 흉내): 가로 넘침 없음, 누를 곳 44px 이상, 입력 글자 16px, 입력 칸 한 줄에 하나.
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const mp = await phone.newPage();
     mp.setDefaultTimeout(Number(process.env.PADLET_TEST_TIMEOUT || 30000));

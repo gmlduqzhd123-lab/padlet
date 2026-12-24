@@ -31,10 +31,12 @@ const kindOf = (bytes) =>
 const typeOf = (bytes, kind) =>
   kind !== "other" ? "image/" + kind : starts(bytes, 0x52, 0x49, 0x46, 0x46) && starts(bytes.subarray(8), 0x57, 0x45, 0x42, 0x50) ? "image/webp" : "";
 
-// 올린 그림 하나를 워드에 넣을 수 있는 모양으로 만든다. 열 수 없으면 null.
+// 올린 그림 하나를 문서에 넣을 수 있는 모양으로 만든다. 열 수 없으면 null.
 //   · 사진(JPG)은 JPG로, 그 밖의 그림은 PNG로 다시 그린다(투명한 곳이 없는 WEBP는 JPG).
 //     다시 그리면 눕혀 찍은 사진이 바로 서고, 촬영 위치 같은 파일 속 정보는 따라오지 않는다.
 //   · 작은 GIF만 원본 그대로 넣는다(움직이는 그림이 멈추지 않게).
+// 워드뿐 아니라 인쇄 문서(ui-print)와 학생별 글모음 HTML(ui-folio)도 이 결과를 쓴다.
+// 올린 원본을 그대로 넣으면 휴대폰 사진 한 반 분량이 수백 MB가 되고 사진 속 촬영 정보도 따라가기 때문이다.
 async function prepare(bytes) {
   if (prepared.has(bytes)) return prepared.get(bytes);
   let result = null,
@@ -77,21 +79,33 @@ async function prepare(bytes) {
   return result;
 }
 
-// 블록에 쓰인 그림을 모두 준비한다. 돌려주는 값: Map(파일 ID → 준비한 그림 또는 null)
-// onPicture(끝난 수, 전체 수): 진행을 화면에 알릴 때 쓴다.
-async function pictures(blocks, onPicture) {
-  const ids = blockImages(blocks);
+// 이미 다시 그려 둔 그림이 있으면 돌려준다(없으면 undefined, 열 수 없던 파일이면 null). 새로 그리지는 않는다.
+export const preparedPicture = (bytes) => prepared.get(bytes);
+
+// 파일 ID로 고른 그림을 모두 준비한다. 돌려주는 값: Map(파일 ID → 준비한 그림 또는 null)
+// 한 번 준비한 그림은 기억해 두므로 워드·인쇄·학생별 파일이 같은 그림을 두 번 열지 않는다.
+// onPicture(끝난 수, 전체 수): 진행을 화면에 알릴 때 쓴다. 새로 그릴 그림이 있을 때만, 시작할 때(0)와 5장마다 부른다.
+//   모두 기억해 둔 그림이면 기다릴 일이 없으므로 부르지 않는다. 여기서 오류를 던지면 남은 그림을 열지 않고 멈춘다.
+export async function preparePictures(ids, onPicture) {
   const out = new Map();
   if (!ids.length || typeof createImageBitmap !== "function") return out;
   const byId = new Map(S.assets.map((f) => [f.id, f]));
-  let done = 0;
+  const fresh = (id) => !!byId.get(id)?.bytes?.length && !prepared.has(byId.get(id).bytes);
+  if (ids.some(fresh)) {
+    onPicture?.(0, ids.length);
+    await breathe();
+  }
+  let done = 0,
+    worked = false;
   for (const id of ids) {
     const f = byId.get(id);
+    if (fresh(id)) worked = true;
     out.set(id, f?.bytes?.length ? await prepare(f.bytes) : null);
     done++;
-    if (done % 5 === 0 || done === ids.length) {
+    if (worked && (done % 5 === 0 || done === ids.length)) {
       onPicture?.(done, ids.length);
       await breathe();
+      worked = false;
     }
   }
   return out;
@@ -100,7 +114,7 @@ async function pictures(blocks, onPicture) {
 // 블록 묶음을 .docx 파일 하나(바이트)로 만든다. 학생별 ZIP(ui-folio)도 같은 것을 쓴다.
 // 돌려주는 값: { bytes, images(넣은 그림 수), dropped(열 수 없어 뺀 그림 이름) }
 export async function wordFile(blocks, options, onPicture) {
-  const ready = await pictures(blocks, onPicture);
+  const ready = await preparePictures(blockImages(blocks), onPicture);
   const made = docxFiles(blocks, { ...options, pictureOf: (id) => ready.get(id) || null });
   const weight = docxBytes(made.files);
   if (weight > LIMITS.zip)
@@ -117,16 +131,20 @@ export async function wordFile(blocks, options, onPicture) {
 const STARTED = " 다운로드 시작만 확인했으며 디스크 저장 여부는 브라우저 다운로드 목록에서 확인하세요.";
 const FORMAT = " MS 워드 형식(.docx)이라 워드에서 바로 고쳐 쓸 수 있습니다. 다른 프로그램에서는 모양이 다르게 보이거나 열리지 않을 수 있으며, 그 부분은 앱이 확인하지 못했습니다.";
 
-// make(): { blocks, options, name, what, note } 를 돌려주는 함수. after: 끝난 뒤 화면을 다시 그릴 함수.
+// make(progress): { blocks, options, name, what, note } 를 돌려주는 함수. 그림을 미리 준비해야 하면 progress(끝난 수, 전체 수)로 진행을 알린다.
+// after: 끝난 뒤 화면을 다시 그릴 함수.
+// 돌려주는 값: 다운로드를 시작했으면 true, 만들지 못했으면 false, 다른 일을 하는 중이라 시작하지 않았으면 undefined.
 async function saveWord(statusId, make, after) {
-  if (S.busy) return;
+  if (S.busy) return undefined;
   setBusy(true);
+  let ok = false;
   try {
     checkSave();
     text(statusId, "워드 문서를 만드는 중입니다…");
     await breathe();
-    const job = await make();
-    const made = await wordFile(job.blocks, job.options, (done, all) => text(statusId, `워드 문서를 만드는 중입니다… (그림 ${done}/${all})`));
+    const progress = (done, all) => text(statusId, `워드 문서를 만드는 중입니다… (그림 ${done}/${all})`);
+    const job = await make(progress);
+    const made = await wordFile(job.blocks, job.options, progress);
     download(made.bytes, job.name, DOCX_MIME);
     const lost = made.dropped.length;
     text(
@@ -137,12 +155,14 @@ async function saveWord(statusId, make, after) {
         (lost ? ` 그림 ${lost}장은 열 수 없어 뺐습니다(${made.dropped.slice(0, 3).join(", ")}${lost > 3 ? " 등" : ""}).` : "") +
         (job.note || ""),
     );
+    ok = true;
   } catch (e) {
     text(statusId, friendly(e, "워드 문서를 만들지 못했습니다. 화면의 자료는 그대로이니 다시 시도해 주세요."));
   } finally {
     setBusy(false);
     after?.();
   }
+  return ok;
 }
 
 // 글모음: ‘인쇄 · PDF로 저장’과 같은 내용. 그림은 넣지 않고 첨부 이름만 적는다.
@@ -183,26 +203,23 @@ export function studentWord(model, s) {
   };
 }
 
-// 학생 목록의 ‘워드 받기’: 그 학생의 글만 담은 문서 하나.
+// 학생 목록의 ‘워드 받기’: 그 학생의 글만 담은 문서 하나. 그 학생의 그림만 연다.
+// 끝난 뒤 목록을 다시 그리고 포커스를 돌려주는 일은 부른 쪽(ui-folio의 학생 줄)이 한다.
 export function saveStudentWord(no) {
-  return saveWord(
-    "folioStatus",
-    async () => {
-      const { model, refused } = await folioNow();
-      const s = model.students.find((x) => x.no === no);
-      if (!s) throw Error("받을 학생 묶음을 찾지 못했습니다. 목록을 다시 확인해 주세요.");
-      return { ...studentWord(model, s), what: `글 ${s.posts}편`, note: " 학생 이름과 글이 들어 있는 파일입니다." + refusedNote(refused) };
-    },
-    refreshFolio,
-  );
+  return saveWord("folioStatus", async (progress) => {
+    const { model, refused } = await folioNow(no, progress);
+    const s = model.students.find((x) => x.no === no);
+    if (!s) throw Error("받을 학생 묶음을 찾지 못했습니다. 목록을 다시 확인해 주세요.");
+    return { ...studentWord(model, s), what: `글 ${s.posts}편`, note: " 학생 이름과 글이 들어 있는 파일입니다." + refusedNote(refused) };
+  });
 }
 
 // 학생별 포트폴리오: 학생마다 새 쪽에서 시작하는 문서 하나.
 $("folioDocx").onclick = () =>
   saveWord(
     "folioStatus",
-    async () => {
-      const { model, refused } = await folioNow();
+    async (progress) => {
+      const { model, refused } = await folioNow(0, progress);
       const custom = $("exportName").value.trim();
       return {
         blocks: folioBlocks(model, model.students, folioCount),
