@@ -544,6 +544,64 @@ const server = http.createServer((req, res) => {
     }
     pass(`phone: right after import the search box and ‘전체 선택/전체 해제’ are fully tappable; mid-list the bottom-right button (48px high) covers no checkbox and no left 60% of a title (${rowsSeen} rows probed, ${rowsBesidePill} level with it); the last post stays reachable`);
 
+    // 12-2) 글이 200편을 넘으면 목록 끝에 ‘다음 N개 더 보기’ 버튼이 있다. 그 버튼이 화면 아래에 걸리는 동안
+    //       떠 있는 ‘수업 도구’ 버튼이 그 오른쪽(‘남은 글 N개’)을 덮지 않고, 어디를 눌러도 글이 더 보인다.
+    const manyRows = ["제목,본문,작성자", ...Array.from({ length: 260 }, (_, i) => `가상 글 ${i + 1},가상 본문 ${i + 1},가상학생${(i % 20) + 1}`)];
+    for (const width of [390, 320]) {
+      const many = await open({ width, height: width === 390 ? 844 : 640 });
+      await many.locator("#dataFile").setInputFiles({ name: "many.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + manyRows.join("\n")) });
+      await many.locator("#resultScreen").waitFor({ state: "visible" });
+      await many.waitForFunction(() => document.querySelectorAll("#posts .post").length === 200);
+      const moreAt = await many.evaluate(() => {
+        const r = document.querySelector("#posts .list-more").getBoundingClientRect();
+        return { top: Math.round(r.top + scrollY), height: Math.round(r.height), text: document.querySelector("#posts .list-more").textContent };
+      });
+      assert.equal(moreAt.text, "다음 60개 더 보기 (남은 글 60개)");
+      const view = many.viewportSize().height;
+      let overlapped = 0,
+        shownNear = 0;
+      // ‘더 보기’ 버튼이 화면 맨 아래에서 올라오기 시작할 때부터 화면 가운데쯤 올 때까지 12px씩.
+      for (let y = moreAt.top - view - 60; y <= moreAt.top - view + 260; y += 12) {
+        await scrollNow(many, y);
+        const at = await many.evaluate((source) => {
+          const hit = eval(source);
+          const more = document.querySelector("#posts .list-more"),
+            jump = document.getElementById("toolsJump");
+          const m = more.getBoundingClientRect();
+          // 버튼이 떠 있었다면 차지했을 자리(숨겨져 있으면 잠깐 꺼내 잰다).
+          const was = jump.hidden;
+          jump.hidden = false;
+          const j = jump.getBoundingClientRect();
+          jump.hidden = was;
+          const onScreen = m.top < innerHeight && m.bottom > 0;
+          return {
+            hidden: was,
+            onScreen,
+            wouldCover: onScreen && m.bottom > j.top && m.top < j.bottom && m.right > j.left && m.left < j.right,
+            blocked: onScreen && m.bottom <= innerHeight ? hit(more, 0, 1).filter((x) => x.startsWith("toolsJump@")) : [],
+            toolsOnScreen: document.getElementById("tools").getBoundingClientRect().top < innerHeight,
+          };
+        }, hitTest);
+        assert.deepEqual(at.blocked, [], `${width}px ‘더 보기’ is covered by the floating button at scrollY ${y}`);
+        if (at.wouldCover) {
+          overlapped++;
+          assert.equal(at.hidden, true, `${width}px the floating button must step aside while it would cover ‘더 보기’ (scrollY ${y})`);
+        } else if (!at.toolsOnScreen) {
+          shownNear++;
+          assert.equal(at.hidden, false, `${width}px the floating button is shown when it covers nothing (scrollY ${y})`);
+        }
+      }
+      assert(overlapped >= 3 && shownNear >= 2, `${width}px probed positions: ${overlapped} overlapping, ${shownNear} clear`);
+      // 가려지던 오른쪽 끝을 눌러도 글이 더 보인다.
+      await scrollNow(many, moreAt.top - view + 30);
+      const moreBox = await many.locator("#posts .list-more").boundingBox();
+      await many.mouse.click(moreBox.x + moreBox.width - 8, moreBox.y + moreBox.height / 2);
+      await many.waitForFunction(() => document.querySelectorAll("#posts .post").length === 260);
+      assert.equal(await many.locator("#posts .list-more").count(), 0);
+      await many.context().close();
+    }
+    pass("phone 390/320px with 260 posts: the floating ‘수업 도구’ button steps aside while it would cover ‘다음 60개 더 보기 (남은 글 60개)’; tapping the right end of that button shows the remaining posts");
+
     // 13) 건너뛰기는 기다리지 않고 바로 가고, ‘↑ 글 목록으로’는 건너뛰기 전에 보던 자리로 돌아온다.
     await scrollNow(tap, 2222);
     const jumped = await tap.evaluate(() => {
@@ -854,10 +912,12 @@ const server = http.createServer((req, res) => {
       assert.equal(table.page, 0, width + "px overflow");
       // 더 긴 이름(여섯 자 이상, 번호 있는 명단)이 섞여도 이름 칸이 끝없이 넓어지지 않는다:
       // 긴 이름만 줄을 바꾸고, 다섯 자 이름은 그대로 한 줄이며, ‘글 보기’는 화면 안에 다 보인다.
-      const long = ["1 김하늘", "2 이바다", "3 박산", "14 남궁하늘빛", "25 제갈공명한솔", "26 제갈공명한솔빛나", "27 김 하늘 바다"];
+      // 번호가 학번(다섯·여섯 자리)이어도 같다. 번호 칸이 넓어진 만큼 표가 감싼 상자 밖으로 밀리지 않는다.
+      const numbered = (numbers) => ["김하늘", "이바다", "박산", "남궁하늘빛", "제갈공명한솔", "제갈공명한솔빛나", "김 하늘 바다"].map((name, i) => `${numbers[i]} ${name}`);
+      for (const long of [numbered([1, 2, 3, 14, 25, 26, 27]), numbered([10301, 10302, 10303, 10314, 10325, 10326, 10327]), numbered([203011, 203012, 203013, 203014, 203025, 203026, 203027])]) {
       await roster.locator("#rosterNames").fill(long.join("\n"));
       await roster.locator("#rosterCheck").click();
-      await roster.waitForFunction((n) => document.querySelectorAll("#rosterRows tr").length === n, long.length);
+      await roster.waitForFunction((first) => document.querySelectorAll("#rosterRows tr").length === 7 && document.querySelector("#rosterRows td").textContent === first, long[0].split(" ")[0]);
       const tight = await roster.evaluate(() => {
         const lines = (n) => {
           const range = document.createRange();
@@ -868,6 +928,7 @@ const server = http.createServer((req, res) => {
           edge = wrap.getBoundingClientRect();
         const row = (name) => [...document.querySelectorAll("#rosterRows tr")].find((tr) => tr.querySelector("th").textContent === name);
         return {
+          numbers: [...document.querySelectorAll("#rosterRows tr > td:first-child")].map((n) => [n.textContent, lines(n)]),
           names: Object.fromEntries([...document.querySelectorAll("#rosterRows th")].map((n) => [n.textContent, lines(n)])),
           views: [...document.querySelectorAll("#rosterRows .roster-view")].map((n) => {
             const r = n.getBoundingClientRect();
@@ -879,21 +940,25 @@ const server = http.createServer((req, res) => {
           noteRow: Math.round(row("이바다").getBoundingClientRect().height),
         };
       });
-      for (const short of ["김하늘", "이바다", "박산", "남궁하늘빛"]) assert.equal(tight.names[short], 1, `${width}px ‘${short}’ on one line beside longer names`);
+      const at = `${width}px (${long[0]} …)`;
+      assert.deepEqual(tight.numbers, long.map((line) => [line.split(" ")[0], 1]), at + " numbers are read and stay on one line");
+      for (const short of ["김하늘", "이바다", "박산", "남궁하늘빛"]) assert.equal(tight.names[short], 1, `${at} ‘${short}’ on one line beside longer names`);
       for (const longer of ["제갈공명한솔", "제갈공명한솔빛나", "김 하늘 바다"])
-        assert(tight.names[longer] >= 1 && tight.names[longer] <= 2, `${width}px ‘${longer}’ takes at most two lines: ` + tight.names[longer]);
-      assert(tight.views.length >= 2, width + "px rows with a view button");
+        assert(tight.names[longer] >= 1 && tight.names[longer] <= 2, `${at} ‘${longer}’ takes at most two lines: ` + tight.names[longer]);
+      assert(tight.views.length >= 2, at + " rows with a view button");
       for (const view of tight.views) {
-        assert.equal(view.lines, 1, width + "px ‘글 보기’ on one line");
-        assert(view.inside, width + "px ‘글 보기’ fully inside the table box: " + JSON.stringify(view));
-        assert(view.width >= 44 && view.height >= 44, width + "px ‘글 보기’ touch size " + JSON.stringify(view));
+        assert.equal(view.lines, 1, at + " ‘글 보기’ on one line");
+        assert(view.inside, at + " ‘글 보기’ fully inside the table box: " + JSON.stringify(view));
+        assert(view.width >= 44 && view.height >= 44, at + " ‘글 보기’ touch size " + JSON.stringify(view));
       }
-      assert.equal(tight.sideways, 0, width + "px long names must not push the table sideways");
-      assert.equal(tight.page, 0, width + "px overflow with long names");
-      if (width >= 360) assert(tight.noteRow <= 110, width + "px the status note is not squeezed into six lines: row " + tight.noteRow + "px");
+      assert.equal(tight.sideways, 0, at + " long names and numbers must not push the table sideways");
+      assert.equal(tight.page, 0, at + " overflow with long names");
+      // 번호가 한두 자리일 때는 설명이 붙은 줄이 넉 줄 안쪽이다. 학번이면 번호 칸만큼 상태 칸이 좁아져 한 줄쯤 더 길어질 수 있다.
+      if (width >= 360) assert(tight.noteRow <= (long[0].startsWith("1 ") ? 110 : 135), at + " the status note is not squeezed into six lines: row " + tight.noteRow + "px");
+      }
       await roster.context().close();
     }
-    pass("phone 320/360/390px roster table: 4- and 5-letter names stay on one line (was ‘남궁하/늘빛’), longer names wrap instead of pushing ‘글 보기’ off the table, ‘글 보기’ stays on one line, no overflow");
+    pass("phone 320/360/390px roster table: 4- and 5-letter names stay on one line (was ‘남궁하/늘빛’), longer names wrap instead of pushing ‘글 보기’ off the table, ‘글 보기’ stays on one line, no overflow — also with 5- and 6-digit student numbers");
 
     // 19) 태블릿: 섹션·유형·순서 선택 상자의 글자(‘📂 모든 섹션(모둠)’)가 잘리지 않는다.
     for (const viewport of [

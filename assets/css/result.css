@@ -448,6 +448,13 @@
   cursor: pointer;
 }
 
+/* 밑줄 글자 버튼은 바탕이 없다. 보통 버튼의 ‘마우스를 올렸을 때’ 바탕(짙은 초록)이 그대로 걸리면
+   같은 짙은 초록 글자가 보이지 않으므로, 옅은 바탕을 따로 준다. */
+.link-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+
 @media (min-width: 761px) {
   /* 넓은 화면에서는 상단바의 ‘처음으로’ 하나만 둔다 */
   .result-main-buttons .reset-btn {

@@ -1,4 +1,4 @@
-import { LIMITS } from "./config.js?v=2026.12.18-9";
+import { LIMITS } from "./config.js?v=2026.12.24";
 import {
   validPath,
   plainText,
@@ -8,8 +8,8 @@ import {
   utf8,
   sizeLabel,
   friendly,
-} from "./security.js?v=2026.12.18-9";
-import { readBoards, readDate } from "./boards.js?v=2026.12.18-9";
+} from "./security.js?v=2026.12.24";
+import { readBoards, readDate } from "./boards.js?v=2026.12.24";
 // Worker가 화면으로 돌려보낼 오류 문구. 영어 오류는 쉬운 안내로 감싼다.
 export const describeError = (error) =>
   friendly(
@@ -321,6 +321,30 @@ export function zipEntryName(nameBytes, utf8Flag) {
   }
   return { name: raw, raw, encoding: "" };
 }
+// 첨부 ZIP 안의 파일 이름을 EUC-KR로 읽었으면 CSV 인코딩처럼 화면에 알릴 문장(없으면 빈 글자).
+// 한 파일 가져오기·여러 보드 합치기·첨부파일 추가·이어하기가 같은 문장을 쓴다.
+export function zipNameNote(files) {
+  const count = files.filter((f) => f.nameEncoding === "euc-kr").length;
+  return count
+    ? `첨부 ZIP 안의 파일 이름 ${count}개를 한국어 EUC-KR/CP949로 읽었습니다. 이름이 깨져 보이면 압축을 다시 만들어 올려 주세요.`
+    : "";
+}
+// 이전 버전(2026.12.18-9까지)은 UTF-8 표시가 없는 ZIP의 한글 이름을 바이트마다 한 글자로 옮겨 적었다(예: ‘Ä·ÆäÀÎ.png’).
+// 이어하기 파일에 그렇게 적힌 이름을 바이트로 되돌려 지금 방식(zipEntryName)으로 다시 읽는다.
+// 그런 이름이 아니거나(U+00FF를 넘는 글자가 있음, 영문뿐임) 다시 읽어도 같으면 null.
+function rereadOldZipName(path) {
+  const bytes = new Uint8Array(path.length);
+  let high = false;
+  for (let i = 0; i < path.length; i++) {
+    const code = path.charCodeAt(i);
+    if (code > 0xff) return null;
+    if (code > 0x7f) high = true;
+    bytes[i] = code;
+  }
+  if (!high) return null;
+  const name = zipEntryName(bytes, false).name;
+  return name === path ? null : name;
+}
 // Stream decompression: count actual emitted bytes; never use unzipSync on untrusted archives.
 export function unzipChecked(bytes, limits = LIMITS, label = "ZIP 파일") {
   const broken = `${label}을 열 수 없습니다. 파일이 손상되었거나 내려받다 끊겼을 수 있습니다. 다시 내려받아 올려 주세요.`;
@@ -456,6 +480,9 @@ function showDateCell(cell, date1904) {
     if (readDate(shown)) cell.w = shown;
   } catch {}
 }
+// 엑셀 시트 하나의 크기(.xlsx 형식의 한도). 이 밖의 칸 주소가 적힌 파일은 열지 않는다.
+const SHEET_ROWS = 1048576,
+  SHEET_COLS = 16384;
 export async function readTable(file, encoding = "auto") {
   if (file.size > LIMITS.input)
     throw Error(
@@ -507,6 +534,12 @@ export async function readTable(file, encoding = "auto") {
           const target = cell.l?.Target;
           if (!target && (cell.v === undefined || cell.v === null || cell.v === "")) continue;
           const c = XLSX.utils.decode_cell(addr);
+          // 엑셀이 쓸 수 있는 칸(1,048,576줄 × 16,384열) 밖의 주소는 엑셀이 만든 파일에 없다.
+          // 그대로 받으면 줄 번호만큼 긴 줄 목록을 만들게 되므로(작은 파일 하나가 수십 초·수백 MB) 여기서 멈춘다.
+          if (!(c.r >= 0 && c.r < SHEET_ROWS && c.c >= 0 && c.c < SHEET_COLS))
+            throw Error(
+              `엑셀 시트 ‘${name}’에 엑셀이 쓸 수 있는 범위(${SHEET_ROWS.toLocaleString("ko-KR")}줄 · ${SHEET_COLS.toLocaleString("ko-KR")}열) 밖의 칸이 있어 열 수 없습니다. 파일이 손상되었거나 엑셀 형식에 맞지 않게 만들어진 파일일 수 있습니다. 엑셀에서 열어 다시 저장하거나 CSV로 내보내 올려 주세요.`,
+            );
           if (c.r < top) top = c.r;
           if (c.r > bottom) bottom = c.r;
           if (c.c < left) left = c.c;
@@ -869,6 +902,7 @@ const sameName = (a, b) =>
   a.split("/").at(-1).normalize("NFC") === b.split("/").at(-1).normalize("NFC");
 // 이어하기 파일에 적힌 ‘이 첨부는 이 파일과 연결돼 있었다’는 기록(hints)을, 다시 올린 파일과 대조해 되살린다.
 // 경로와 크기가 같은 파일, 없으면 이름과 크기가 같은 파일이 정확히 하나일 때만 연결한다.
+// (크기만 같은 파일로는 잇지 않는다. 이름이 맞아야 한다.)
 // 이번 화면에서 사용자가 직접 바꾼 연결(수동 연결·연결 해제)은 건드리지 않는다.
 export function restoreLinks(project, assets, hints) {
   let linked = 0;
@@ -889,12 +923,23 @@ export function restoreLinks(project, assets, hints) {
       (f) => f.path.normalize("NFC") === h.path.normalize("NFC"),
     );
     if (!found.length) found = sized.filter((f) => sameName(f.path, h.path));
+    // 이전 버전이 깨진 글자로 적어 둔 ZIP 안 이름은 지금 읽는 방식으로 다시 풀어 한 번 더 대조한다.
+    const reread = found.length ? null : rereadOldZipName(h.path);
+    if (reread) {
+      found = sized.filter((f) => f.path.normalize("NFC") === reread.normalize("NFC"));
+      if (!found.length) found = sized.filter((f) => sameName(f.path, reread));
+    }
     if (found.length !== 1) continue;
     a.assetId = found[0].id;
     a.match =
       h.match === "user_confirmed"
         ? { status: "user_confirmed", evidence: "사용자 수동 연결 (이어하기 파일에서 되살림)" }
-        : { status: "exact", evidence: "이어하기 파일에 적힌 파일과 이름·크기 일치" };
+        : {
+            status: "exact",
+            evidence: reread
+              ? "이어하기 파일에 적힌 파일과 이름(이전 버전이 적은 글자를 다시 읽음)·크기 일치"
+              : "이어하기 파일에 적힌 파일과 이름·크기 일치",
+          };
     a.status = "discovered";
     a.bytesReceived = found[0].bytes.length;
     hints.delete(a.id);

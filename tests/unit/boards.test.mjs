@@ -1,6 +1,7 @@
 // Developer-only unit tests (no browser): assets/js/boards.js — 여러 보드 합치기의 기본 약속.
 // 번호를 겹치지 않게 다시 매기는지, 이미 있는 글을 건드리지 않는지, 저장했다 다시 읽어도 같은지를 본다.
-// 작성일을 읽어 달로 묶는 부분(monthOf·monthGroups)은 여기서 정하지 않는다(화면 시험 tests/boards.cjs가 본다).
+// 작성일을 읽는 표기 하나하나(readDate·monthOf·monthGroups)는 화면 시험 tests/boards.cjs가 본다.
+// 여기서는 아주 긴 날짜 칸이 계산을 붙잡지 않는지와, 그때 쓰는 표기 몇 가지가 그대로 읽히는지만 본다.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { load, post, project, attachment } from "./load.mjs";
@@ -216,4 +217,47 @@ test("readBoards: 손댄 흔적이 있는 보드 기록은 열지 않는다", ()
   broken((p) => delete p.posts[1].boardId);
   // 한 보드의 글이 흩어져 있으면(B-02 다음에 B-01) 손댄 파일이다.
   broken((p) => ([p.posts[1].boardId, p.posts[2].boardId] = ["B-02", "B-01"]));
+});
+
+test("readDate: 아주 긴 날짜 칸 하나가 계산을 붙잡지 않는다(시간이 길이의 제곱으로 늘지 않는다)", () => {
+  // 조작된 파일의 날짜 칸: 날짜 뒤에 쉼표·빈칸·T가 수만 자 이어지고 시각이 아닌 글자로 끝난다.
+  // 고치기 전에는 6만 자에 10초가 넘게 걸렸다(8천 자 0.2초, 3만 2천 자 3.7초).
+  const n = 60000;
+  const tails = [", ".repeat(n / 2) + "x", " ".repeat(n) + "x", ",".repeat(n), "T".repeat(n) + "x", " (화) ".repeat(n / 5), " 3시" + " ".repeat(n) + "x", " 오후" + " ".repeat(n) + "x"];
+  for (const tail of tails) {
+    const started = performance.now();
+    const read = B.readDate("2026-10-20" + tail);
+    const ms = performance.now() - started;
+    assert.ok(ms < 1000, `${JSON.stringify(tail.slice(0, 6))}… ${n}자: ${Math.round(ms)}ms`);
+    // 날짜는 그대로 읽는다(달을 잃지 않는다).
+    assert.deepEqual([read.year, read.month], [2026, 10]);
+  }
+  for (const whole of [" ".repeat(n) + "2026", "2026" + " ".repeat(n) + "x", "2026-10" + " ".repeat(n) + "x", "2026 ".repeat(n / 5)]) {
+    const started = performance.now();
+    B.readDate(whole);
+    assert.ok(performance.now() - started < 1000, JSON.stringify(whole.slice(0, 8)));
+  }
+  // 날짜 뒤의 구분 글자와 시각 표기는 전처럼 읽는다.
+  const time = (text) => B.readDate(text)?.time ?? null;
+  const base = time("2026-10-20 15:21");
+  assert.equal(typeof base, "number");
+  for (const same of [
+    "2026-10-20T15:21",
+    "2026-10-20, 15:21",
+    "2026-10-20 ,  15:21",
+    "2026-10-20 T 15:21",
+    "2026.10.20 (화) 15:21",
+    "2026.10.20 (화), 15:21",
+    "2026년 10월 20일 화요일 오후 3시 21분",
+    "2026년 10월 20일, 오후 3시 21분",
+    "2026. 10. 20. 오후 3:21:00",
+    "2026-10-20 3:21 pm",
+    "2026-10-20 15:21" + " ".repeat(200) + "뒤에 붙은 긴 글",
+  ])
+    assert.equal(time(same), base, same);
+  assert.equal(time("2026-10-20 15:21:00 UTC"), time("2026-10-20T15:21:00Z"));
+  assert.equal(time("2026-10-20 15:21 KST"), time("2026-10-20T06:21:00Z"));
+  assert.equal(time("2026-10-20T15:21:00+09:00"), time("2026-10-20T06:21:00Z"));
+  // 시각이 아닌 꼬리는 날짜만 읽는다(시각을 지어내지 않는다).
+  assert.equal(time("2026-10-20, , , x"), time("2026-10-20"));
 });

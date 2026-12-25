@@ -1,6 +1,6 @@
 // 오프라인 대비: 앱 파일(화면·스크립트·글꼴)만 이 기기에 보관하는 서비스 워커를 등록한다.
 // 사용자가 올린 자료는 보관하지 않는다. 보관이 끝난 것을 확인했을 때만 화면 하단과 앱 설치 안내 창에 알린다.
-import { APP_VERSION } from "./config.js?v=2026.12.18-9";
+import { APP_VERSION } from "./config.js?v=2026.12.24";
 
 async function kept() {
   // 지금 화면과 같은 버전의 보관함에 화면 파일이 들어 있는지 직접 확인한다.
@@ -14,7 +14,7 @@ async function setup() {
   if (!status || !("serviceWorker" in navigator) || !window.isSecureContext)
     return;
   try {
-    await navigator.serviceWorker.register("./sw.js?v=2026.12.18-9");
+    await navigator.serviceWorker.register("./sw.js?v=2026.12.24");
     await navigator.serviceWorker.ready;
     if (await kept()) {
       status.textContent =

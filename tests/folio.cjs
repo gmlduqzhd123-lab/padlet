@@ -447,7 +447,8 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
       "김하늘 글 3편 · 그림 1장",
       "박산 글 1편",
       "이바다 글 1편 · 그림 1장 · 첨부 파일 1개",
-      "작성자를 알 수 없는 글 글 1편",
+      // 이름표가 ‘…글’로 끝나므로 ‘글 글 1편’이라고 적지 않는다(위 요약 줄과 같은 말).
+      "작성자를 알 수 없는 글 1편",
     ]);
     // 명단과 대조하기 전에는 ‘명단대로’를 고를 수 없고 그 까닭을 알려 준다.
     assert.equal(await rosterOff(), true);
@@ -699,11 +700,11 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert.equal(await page.locator("#folioBasis").inputValue(), "author", "the basis changes only when the teacher chooses it");
     await page.selectOption("#folioBasis", "roster");
     assert.equal(await text("folioSummary"), "학생 3명 · 글 9편 · 그림 2장 · 첨부 파일 3개 · 명단과 연결하지 못한 글 3편(맨 뒤에 따로 모음) · 명단에 있지만 체크한 글이 없는 학생 1명(빈 쪽을 만들지 않음)");
-    assert.deepEqual(await rows(), ["1 김하늘 글 3편 · 그림 1장", "2 이바다 글 2편 · 그림 1장 · 첨부 파일 2개", "3 박산 글 1편", "명단과 연결하지 못한 글 글 3편 · 첨부 파일 1개"]);
+    assert.deepEqual(await rows(), ["1 김하늘 글 3편 · 그림 1장", "2 이바다 글 2편 · 그림 1장 · 첨부 파일 2개", "3 박산 글 1편", "명단과 연결하지 못한 글 3편 · 첨부 파일 1개"]);
     assert.match(await text("folioBasisNote"), /대조 결과\(직접 정한 연결 포함\)대로 모읍니다. 이름이 같다는 것 말고 본인 여부를 확인한 것은 아닙니다/);
     // 제출 현황에서 작성자를 직접 연결하면 포트폴리오도 바로 따라간다.
     await page.locator("#rosterReview li", { hasText: "=SUM(1,1)" }).locator("select").selectOption({ label: "3 박산" });
-    assert.deepEqual((await rows()).slice(2), ["3 박산 글 2편 · 첨부 파일 1개", "명단과 연결하지 못한 글 글 2편"]);
+    assert.deepEqual((await rows()).slice(2), ["3 박산 글 2편 · 첨부 파일 1개", "명단과 연결하지 못한 글 2편"]);
     await print();
     doc = await printed();
     assert.deepEqual(doc.students.map((s) => [s.name, s.titles.length]), [["1 김하늘", 3], ["2 이바다", 2], ["3 박산", 2], ["명단과 연결하지 못한 글", 2]]);
@@ -1051,6 +1052,24 @@ const pdfPages = (bytes) => (bytes.toString("latin1").match(/\/Type\s*\/Page(?![
     assert.equal(await opened(), 2);
     assert.deepEqual((await printed()).students[2].files, [LOST]);
     await afterPrint();
+    // 같은 자료를 보통 인쇄(글모음)로 내도 첨부 이름이 같은 규칙으로 적힌다:
+    // 올린 파일이 있으면 그 파일 이름, 없으면 주소를 읽을 수 있게 푼 이름. 주소의 퍼센트 글자와 ‘?token=…’ 꼬리는 적지 않는다.
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    const plainAttach = await page.evaluate(() =>
+      [...document.querySelectorAll("#printDoc article")].map((a) => [a.querySelector("h2").textContent, [...a.querySelectorAll("p.print-meta")].map((p) => p.textContent).filter((t) => t.startsWith("첨부: "))]),
+    );
+    await afterPrint();
+    assert.deepEqual(plainAttach, [
+      ["체험학습", ["첨부: photo-a.jpg"]],
+      ["관찰 보고서", ["첨부: report final.pdf"]],
+      ["나래의 사진", ["첨부: 나래 사진.jpg"]],
+      // 보통 인쇄는 전처럼 첨부 기록마다 하나씩 적는다(같은 주소를 두 번 적은 것도 두 번).
+      ["다솜의 글", ["첨부: 못 올린 그림.png, image.jpg, image.jpg, image.jpg"]],
+    ]);
+    // 글모음 워드도 같은 뼈대(printModel)를 쓴다.
+    const plainModel = await page.evaluate(async (v) => (await import(`./assets/js/ui-save.js?v=${v}`)).printModel().pieces.map((p) => p.attach), version);
+    assert.deepEqual(plainModel, plainAttach.map(([, lines]) => lines[0]));
+    assert(!/%|token|sig=|\?/.test(plainModel.join("\n")), plainModel.join("\n"));
     // 첨부 이름을 정하는 규칙(화면 없이).
     const named = await page.evaluate(async (v) => {
       const { attachmentName } = await import(`./assets/js/ui-print.js?v=${v}`);

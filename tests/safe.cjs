@@ -415,12 +415,35 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
         // 한없이 느려지지 않는다(닫히지 않는 태그·주석·따옴표가 수십만 개).
         const started = performance.now();
         for (const unit of ["<a ", "<b>", "<!--", "</a ", '<a x="', "<!doctype "]) s.plainText("<p>x</p>" + unit.repeat(200000));
+        const ms = performance.now() - started;
+        // 아주 깊게 겹친 태그(조작된 파일): 겹친 수의 제곱만큼 걸리지 않는다. 고치기 전에는 ‘<div>’ 6만 겹 하나에 10초, 20만 겹(1MB)에 2분이었다.
+        const deepStarted = performance.now();
+        const deepTexts = ["<div>", "<b>", "<span>", "<ul><li>", "<object>", "<svg>", "<math>", "<table><tr><td>", "<blockquote>"].map((open) => {
+          const close = open.replace(/<(\w+)>/g, "</$1>").split(/(?=<)/).reverse().join("");
+          return s.plainText(open.repeat(60000) + "깊은 글" + close).trim();
+        });
+        const deepMs = performance.now() - deepStarted;
+        // 한도(512겹) 안쪽은 전과 같고, 한도를 넘은 문서도 그 뒤의 태그는 그대로 태그로 읽는다(깊이를 다시 0까지 센다).
+        const nest = (n, inner = "가") => "<div>".repeat(n) + inner + "</div>".repeat(n) + "<p>나</p><s>다</s>";
+        const deep = {
+          within: s.plainText(nest(500)) === "가" + "\n".repeat(500) + "나\n[삭제 표시: 다]",
+          // 한도를 넘으면 빈 줄 수만 달라질 수 있다(정리본에서는 어차피 줄인다). 글과 뒤따르는 태그의 뜻은 그대로다.
+          beyond: /^\n*가\n{400,600}나\n\[삭제 표시: 다\]$/.test(s.plainText(nest(600))),
+          beyondTidy: s.organize(s.plainText(nest(3000))) === "가\n\n나\n[삭제 표시: 다]",
+          script: /^\n*가\n{400,600}나\n\[삭제 표시: 다\]$/.test(s.plainText(nest(600, "<script>window.bad=3</script><style>p{}</style>가"))),
+          // 닫는 태그를 생략하는 태그(목록 줄·문단)는 깊이를 만들지 않으므로 아무리 많아도 그대로 읽는다.
+          flat: s.plainText("<ul>" + "<li>줄".repeat(2000) + "</ul>" + "<p>문단".repeat(2000) + "</p>") === "줄\n".repeat(2000) + "문단\n".repeat(2000),
+          tags: [...s.htmlTags(nest(600))].join(","),
+        };
         return {
+          deepTexts,
+          deepMs,
+          deep,
           kept: keep.filter((t) => s.plainText(t) !== t),
           turned: Object.entries(turn).filter(([t, want]) => s.plainText(t) !== want).map(([t]) => t + " → " + s.plainText(t)),
           tags: [...s.htmlTags('<p>가</p><My Dream><table border="1"></table>')].join(","),
           wordTags: [...s.htmlTags("<table> 태그는 표, <del> 태그는 삭제 표시입니다.")].join(","),
-          ms: performance.now() - started,
+          ms,
           bad: window.bad,
         };
       }, V);
@@ -429,13 +452,17 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       assert.equal(unitHtml.tags, "p,table");
       assert.equal(unitHtml.wordTags, "", "a tag name written as a word (no closing tag) is not a tag, so no format warning");
       assert(unitHtml.ms < 5000, `tag scan too slow: ${unitHtml.ms}ms`);
+      assert(unitHtml.deepMs < 5000, `deeply nested tags too slow: ${Math.round(unitHtml.deepMs)}ms`);
+      // 안의 글은 남는다(object·svg·math는 전처럼 통째로 지운다).
+      assert.deepEqual(unitHtml.deepTexts, ["깊은 글", "깊은 글", "깊은 글", "깊은 글", "", "", "", "깊은 글", "깊은 글"]);
+      assert.deepEqual(unitHtml.deep, { within: true, beyond: true, beyondTidy: true, script: true, flat: true, tags: "div,p,s" });
       await p.waitForTimeout(300);
       assert.equal(unitHtml.bad, undefined);
       assert.equal(await p.evaluate(() => window.bad), undefined, "script, onerror and onload in the body must never run");
       assert.deepEqual(p.outside, [], "nothing in the body may be loaded");
       assert.deepEqual(p.problems, [], "no console error (event attributes are dropped before parsing)");
       await p.close();
-      pass("angle-bracket text (<My Dream>, <Summary>, a<b … b>c, #include <stdio.h>, #include <map>, List<String>) survives in body, comments, search and the organized view; real HTML still becomes text; nothing runs or loads");
+      pass("angle-bracket text (<My Dream>, <Summary>, a<b … b>c, #include <stdio.h>, #include <map>, List<String>) survives in body, comments, search and the organized view; real HTML still becomes text; tags nested 60,000 deep do not stall the page; nothing runs or loads");
     }
 
     // 8) 파일·폴더 이름 다듬기: 자른 뒤에 끝의 빈칸·점을 지우고, 긴 이름의 확장자를 남기고, 보이지 않는 글자를 뺀다.
@@ -595,6 +622,74 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       assert.deepEqual(p.problems, []);
       await p.close();
 
+      // (a-2) 이전 버전(2026.12.18-9까지)에서 저장한 이어하기 파일: 그때는 같은 ZIP의 이름을 바이트마다 한 글자로 적었고(‘Ä·ÆäÀÎ.png’),
+      //       글의 첨부와 이름이 맞지 않아 사용자가 손으로 골라 연결했다. 같은 ZIP과 함께 열면 그 연결이 되살아난다.
+      const oldName = (name) => kr(name).toString("latin1");
+      assert.equal(oldName("캠페인.png"), "Ä·ÆäÀÎ.png");
+      const oldWork = JSON.parse(workBytes.toString("utf8"));
+      for (const list of [oldWork.assets, oldWork.links.map((l) => l.asset)]) for (const f of list) f.path = oldName(f.path);
+      for (const l of oldWork.links) l.match = "user_confirmed";
+      assert.deepEqual(oldWork.links.map((l) => l.asset.path).sort(), [oldName("계획서.txt"), oldName("캠페인.png")].sort());
+      p = await fresh();
+      await p.locator("#attachments").setInputFiles(zipFile("cp949.zip", [[kr("캠페인.png"), Buffer.from("fictional png")], [kr("계획서.txt"), Buffer.from("fictional plan")]]));
+      await p.locator("#dataFile").setInputFiles({ name: "old-work.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(oldWork), "utf8") });
+      await imported(p, 2);
+      got = await posts(p);
+      assert.deepEqual(got.attachments.map((a) => a.status), ["user_confirmed", "user_confirmed"], "hand-made links written with the old spelling come back");
+      assert.equal(await p.locator("#metricUnresolved").textContent(), "0");
+      assert.match(await p.locator("#importNote").textContent(), /연결 2개를 되살렸습니다/);
+      assert.deepEqual(p.problems, []);
+      // 모듈 단위: 다시 읽은 이름이 맞을 때만 잇는다. 크기만 같은 다른 파일, 이름이 맞아도 크기가 다른 파일로는 잇지 않는다.
+      const reread = await p.evaluate(
+        async ({ V, old }) => {
+          const l = await import("./assets/js/local-import.js" + V);
+          const run = (hintPath, files, match = "exact") => {
+            const project = { attachments: [{ id: "A-001", reference: "x", assetId: null, match: { status: "unmatched" }, status: "manual_required" }] };
+            const assets = files.map(([path, size], i) => ({ id: "F-" + i, path, bytes: new Uint8Array(size) }));
+            const linked = l.restoreLinks(project, assets, new Map([["A-001", { path: hintPath, size: 5, match }]]));
+            return [linked, project.attachments[0].assetId, project.attachments[0].match.status];
+          };
+          return {
+            same: run(old, [["캠페인.png", 5]]),
+            folder: run("zip/" + old, [["다른 폴더/캠페인.png", 5]], "user_confirmed"),
+            otherName: run(old, [["계획서.txt", 5]]),
+            otherSize: run(old, [["캠페인.png", 6]]),
+            twins: run(old, [["가/캠페인.png", 5], ["나/캠페인.png", 5]]),
+            // 깨진 이름 그대로인 파일이 있으면(이전 버전 그대로의 폴더 등) 그 파일이 먼저다.
+            literal: run(old, [[old, 5], ["캠페인.png", 5]]),
+            plain: run("photo.png", [["캠페인.png", 5]]),
+            korean: run("사진.png", [["캠페인.png", 5]]),
+          };
+        },
+        { V, old: oldName("캠페인.png") },
+      );
+      assert.deepEqual(reread, {
+        same: [1, "F-0", "exact"],
+        folder: [1, "F-0", "user_confirmed"],
+        otherName: [0, null, "unmatched"],
+        otherSize: [0, null, "unmatched"],
+        twins: [0, null, "unmatched"],
+        literal: [1, "F-0", "exact"],
+        plain: [0, null, "unmatched"],
+        korean: [0, null, "unmatched"],
+      });
+      await p.close();
+
+      // (a-3) ‘여러 보드 합치기’로 가져올 때도 같은 ZIP에 대해 같은 안내가 나온다.
+      p = await fresh();
+      await p.locator("#attachments").setInputFiles(zipFile("cp949.zip", [[kr("캠페인.png"), Buffer.from("fictional png")], [kr("계획서.txt"), Buffer.from("fictional plan")]]));
+      await p.locator("#dataFile").setInputFiles([
+        csvFile("가상 보드 하나.csv", [["제목", "본문", "첨부"], ["가상 글 1", "가상 본문", "캠페인.png"]]),
+        csvFile("가상 보드 둘.csv", [["제목", "본문", "첨부"], ["가상 글 2", "가상 본문 둘", "계획서.txt"]]),
+      ]);
+      await imported(p, 2);
+      assert.deepEqual((await posts(p)).attachments.map((a) => a.status), ["exact", "exact"]);
+      const boardsNote = await p.locator("#importNote").textContent();
+      assert.match(boardsNote, /보드 2개를 합쳤습니다.*첨부 ZIP 안의 파일 이름 2개를 한국어 EUC-KR\/CP949로 읽었습니다\. 이름이 깨져 보이면 압축을 다시 만들어 올려 주세요\.$/);
+      assert(!JARGON.test(boardsNote), boardsNote);
+      assert.deepEqual(p.problems, []);
+      await p.close();
+
       // (b) 길이가 같은 서로 다른 한글 이름 셋: ‘같은 이름이 두 번’이라며 거절하지 않는다.
       p = await fresh();
       await p.locator("#attachments").setInputFiles(
@@ -668,7 +763,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       assert.deepEqual(zipUnit.ascii, [["plain.txt", 2, ""]]);
       assert.deepEqual(p.problems, []);
       await p.close();
-      pass("attachment ZIP names without the UTF-8 flag: CP949 and unflagged UTF-8 names link automatically, the EUC-KR reading is shown (also when reopening a work file with the ZIP), different names are not called duplicates, real duplicates and unsafe paths are still refused");
+      pass("attachment ZIP names without the UTF-8 flag: CP949 and unflagged UTF-8 names link automatically, the EUC-KR reading is shown (also when reopening a work file with the ZIP and when merging several boards), links saved by the previous version with byte-per-letter names come back, different names are not called duplicates, real duplicates and unsafe paths are still refused");
     }
 
     // 10) 범위만 크게 적힌 엑셀: 작은 파일이 수십 초·수백 MB를 쓰지 않는다.
@@ -748,6 +843,25 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       assert.deepEqual(p.problems, []);
       await p.close();
 
+      // (b-2) 엑셀 한도(1,048,576줄 · 16,384열) 밖의 주소를 적은 칸 하나: 범위는 A1:C3이라고 적혀 있어도 그 칸을 따라가
+      //       줄 번호만큼 긴 목록을 만들지 않는다(고치기 전에는 1.2억 번째 줄 하나에 28초, 3억 번째 줄은 영어 오류였다).
+      for (const [cell, label] of [["A1048577", "one row past the limit"], ["A120000000", "row 120,000,000"], ["A300000000", "row 300,000,000"], ["XFE2", "one column past the limit"]]) {
+        const outside = patched("outside.xlsx", "A1:C3", cell);
+        assert(outside.buffer.length < 20000);
+        p = await fresh();
+        started = Date.now();
+        await p.locator("#dataFile").setInputFiles(outside);
+        await settled(p);
+        const outsideMs = Date.now() - started;
+        const said = await p.locator("#importStatus").textContent();
+        assert.match(said, /^엑셀 시트 ‘게시물’에 엑셀이 쓸 수 있는 범위\(1,048,576줄 · 16,384열\) 밖의 칸이 있어 열 수 없습니다\./, `${label}: ${said}`);
+        assert(/주세요\.$/.test(said) && !JARGON.test(said) && !/기술 정보|Invalid|array/i.test(said), said);
+        assert(outsideMs < 5000, `${label}: refusing took ${outsideMs}ms`);
+        assert.equal(await p.locator("#posts .post").count(), 0);
+        assert.deepEqual(p.problems, []);
+        await p.close();
+      }
+
       // (c) 내용이 정말로 넓게 퍼진 파일(400줄마다 마지막 열에 칸): 오래 붙잡지 않고 쉬운 말로 거절한다.
       let spread = "";
       for (let r = 4; r < 404; r++) spread += stray("XFD" + r, "칸");
@@ -777,7 +891,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       assert.deepEqual((await posts(p)).posts.map((x) => [x.title, x.source]), [["가상 글 1", "열기"], ["가상 글 2", "https://example.invalid/post/2"]]);
       assert.deepEqual(p.problems, []);
       await p.close();
-      pass(`a 20KB-or-smaller XLSX that claims the range A1:XFD3000 imports in ${declaredMs}ms; one stray cell in the last column (${farMs}ms) or the last row (${bottomMs}ms) still opens with its row number; content really spread over 403 rows × 16,384 columns is refused in plain words in ${refusedMs}ms; a table that does not start at A1 still reads correctly`);
+      pass(`a 20KB-or-smaller XLSX that claims the range A1:XFD3000 imports in ${declaredMs}ms; one stray cell in the last column (${farMs}ms) or the last row (${bottomMs}ms) still opens with its row number; a cell address outside the Excel grid (row 1,048,577 · 120,000,000 · 300,000,000, column 16,385) is refused at once in plain words; content really spread over 403 rows × 16,384 columns is refused in plain words in ${refusedMs}ms; a table that does not start at A1 still reads correctly`);
     }
 
     // 11) 첨부 바이트는 Worker에서 화면으로 옮겨 온다(복사하지 않는다). 옮긴 뒤에도 내용이 그대로이고 Worker는 계속 쓸 수 있다.

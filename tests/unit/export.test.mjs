@@ -8,7 +8,7 @@ import { load, post, project, attachment, requireFromRepo } from "./load.mjs";
 
 const X = await load("export");
 const { validPath, csv, utf8 } = await load("security");
-const { parseCsv } = await load("local-import");
+const { parseCsv, zipEntryName, zipNameNote, restoreLinks } = await load("local-import");
 const { APP_VERSION, LIMITS } = await load("config");
 // 브라우저에서는 index.html이 먼저 불러 둔 ZIP 라이브러리. 여기서는 같은 파일을 직접 불러 둔다.
 const fflate = requireFromRepo("./assets/vendor/fflate-0.8.2.js");
@@ -217,4 +217,44 @@ test("csv ↔ parseCsv: 따옴표·쉼표·줄바꿈이 든 칸도 저장했다 
   ];
   assert.deepEqual(parseCsv(csv(rows)), rows);
   assert.throws(() => parseCsv('"닫히지 않은 따옴표,가상'), /따옴표 짝이 맞지 않아/);
+});
+
+test("zipEntryName·zipNameNote: UTF-8 표시가 없는 ZIP 이름은 UTF-8 → EUC-KR 순으로 읽고, 그렇게 읽은 수를 알린다", () => {
+  // ‘캠페인.png’를 CP949(EUC-KR)로 적은 바이트와 UTF-8로 적은 바이트(가상 파일 이름).
+  const cp949 = Uint8Array.from(Buffer.from("c4b7c6e4c0ce2e706e67", "hex"));
+  const utf8Bytes = new TextEncoder().encode("캠페인.png");
+  assert.deepEqual(zipEntryName(cp949, false), { name: "캠페인.png", raw: "Ä·ÆäÀÎ.png", encoding: "euc-kr" });
+  assert.equal(zipEntryName(utf8Bytes, false).name, "캠페인.png");
+  assert.equal(zipEntryName(utf8Bytes, false).encoding, "utf-8");
+  assert.deepEqual(zipEntryName(utf8Bytes, true), { name: "캠페인.png", raw: "캠페인.png", encoding: "utf-8" });
+  assert.deepEqual(zipEntryName(new TextEncoder().encode("plain.txt"), false), { name: "plain.txt", raw: "plain.txt", encoding: "" });
+  // 어느 쪽으로도 읽을 수 없는 바이트는 추측하지 않고 한 글자씩 그대로 둔다.
+  assert.deepEqual(zipEntryName(Uint8Array.from([0xff, 0xfe, 0x2e, 0x70, 0x6e, 0x67]), false), { name: "\u00ff\u00fe.png", raw: "\u00ff\u00fe.png", encoding: "" });
+  assert.equal(zipNameNote([{ path: "a.png" }, { path: "b.png", nameEncoding: "" }]), "");
+  assert.match(zipNameNote([{ nameEncoding: "euc-kr" }, { nameEncoding: "euc-kr" }, {}]), /^첨부 ZIP 안의 파일 이름 2개를 한국어 EUC-KR\/CP949로 읽었습니다\./);
+});
+
+test("restoreLinks: 이전 버전이 깨진 글자로 적어 둔 ZIP 안 이름도 같은 파일이면 다시 잇는다(이름과 크기가 모두 맞을 때만)", () => {
+  // 이전 버전은 CP949 이름의 바이트를 한 글자씩 옮겨 적었다: ‘캠페인.png’ → ‘Ä·ÆäÀÎ.png’.
+  const old = Buffer.from("c4b7c6e4c0ce2e706e67", "hex").toString("latin1");
+  const run = (hintPath, files, match = "exact") => {
+    const p = { attachments: [{ id: "A-0001", reference: "x", assetId: null, match: { status: "unmatched" }, status: "manual_required" }] };
+    const assets = files.map(([path, size], i) => ({ id: "F-" + i, path, bytes: new Uint8Array(size) }));
+    const hints = new Map([["A-0001", { path: hintPath, size: 5, match }]]);
+    const linked = restoreLinks(p, assets, hints);
+    return [linked, p.attachments[0].assetId, p.attachments[0].match.status, hints.size];
+  };
+  assert.deepEqual(run(old, [["캠페인.png", 5]]), [1, "F-0", "exact", 0]);
+  assert.deepEqual(run("zip/" + old, [["다른 폴더/캠페인.png", 5]], "user_confirmed"), [1, "F-0", "user_confirmed", 0]);
+  // 한글이 바르게 적힌 경로는 이전 버전의 깨진 이름이 아니다(다시 읽지 않는다).
+  assert.deepEqual(run("묶음/" + old, [["묶음/캠페인.png", 5]]), [0, null, "unmatched", 1]);
+  // 이름이 다르거나 크기가 다르거나 후보가 둘이면 잇지 않고 기록을 남겨 둔다(나중에 맞는 파일을 올리면 이어진다).
+  assert.deepEqual(run(old, [["계획서.txt", 5]]), [0, null, "unmatched", 1]);
+  assert.deepEqual(run(old, [["캠페인.png", 6]]), [0, null, "unmatched", 1]);
+  assert.deepEqual(run(old, [["가/캠페인.png", 5], ["나/캠페인.png", 5]]), [0, null, "unmatched", 1]);
+  // 적힌 그대로의 이름을 가진 파일이 있으면 그 파일이 먼저다. 보통 이름은 전과 같다.
+  assert.deepEqual(run(old, [[old, 5], ["캠페인.png", 5]]), [1, "F-0", "exact", 0]);
+  assert.deepEqual(run("사진.png", [["사진.png", 5]]), [1, "F-0", "exact", 0]);
+  assert.deepEqual(run("사진.png", [["캠페인.png", 5]]), [0, null, "unmatched", 1]);
+  assert.deepEqual(run("photo.png", [["캠페인.png", 5]]), [0, null, "unmatched", 1]);
 });

@@ -2,8 +2,8 @@
 // 화면(DOM)에 의존하지 않는 계산만 둔다. 이미 있는 글의 ID·선택·고친 내용은 건드리지 않고 뒤에 이어 붙인다.
 // 보드가 둘 이상이면 섹션 이름 앞에 보드 이름을 붙여(“보드 › 섹션”) 어느 보드의 글인지 어디서나 보이게 한다.
 // 보드가 하나뿐인 자료에는 아무것도 더하지 않는다(project.boards가 없다).
-import { LIMITS } from "./config.js?v=2026.12.18-9";
-import { utf8, sizeLabel } from "./security.js?v=2026.12.18-9";
+import { LIMITS } from "./config.js?v=2026.12.24";
+import { utf8, sizeLabel } from "./security.js?v=2026.12.24";
 
 export const BOARD_LIMIT = 20;
 export const BOARD_TITLE_LIMIT = 60;
@@ -170,6 +170,7 @@ function zoneMinutes(word, offset) {
 // 2026년 10월 20일 (오후 3시 21분), 2026-10-20, 15:21, 2026-10-20 15:21:00 UTC(GMT·KST·GMT+0900 포함), 해와 달만 적힌 2026-09.
 // 그 밖에는 브라우저가 읽고 그 해가 원문에 네 자리로 적혀 있을 때만 믿는다.
 // 해가 두 자리인 10/20/26 같은 표기는 달과 날의 순서를 알 수 없어 읽지 않는다.
+const TIME_SPAN = 80;
 export function readDate(value) {
   const s = String(value ?? "").trim();
   if (!s) return null;
@@ -183,9 +184,11 @@ export function readDate(value) {
       minute = 0,
       second = 0,
       zone = null;
-    const rest = day ? s.slice(w[0].length) : "";
+    // 시각은 날짜 바로 뒤 몇십 자 안에 있다. 그 뒤는 보지 않는다(아주 긴 칸 하나가 화면을 멈추지 않게).
+    // 빈칸·쉼표는 자리마다 한 묶음만 받는다. 같은 글자를 받는 묶음을 나란히 두면 긴 쉼표 줄에 시간이 제곱으로 든다.
+    const rest = day ? s.slice(w[0].length, w[0].length + TIME_SPAN) : "";
     const t = rest.match(
-      /^[\s,]*(?:\([^)]{1,4}\)|[월화수목금토일]요일)?[\s,T]*(오전|오후|am|pm)?\s*(\d{1,2})\s*(?::\s*(\d{2})(?:\s*:\s*(\d{2})(?:[.,]\d+)?)?|시(?:\s*(\d{1,2})\s*분)?(?:\s*(\d{1,2})\s*초)?)\s*(오전|오후|am|pm)?\s*(?:(z|utc|gmt|kst)(?![a-z]))?\s*([+-]\d{2}:?\d{2}|[+-]\d{1,2}(?![\d:]))?/i,
+      /^[\s,]*(?:(?:\([^)]{1,4}\)|[월화수목금토일]요일)[\s,]*)?(?:T\s*)?(?:(오전|오후|am|pm)\s*)?(\d{1,2})\s*(?::\s*(\d{2})(?:\s*:\s*(\d{2})(?:[.,]\d+)?)?|시(?:\s*(\d{1,2})\s*분)?(?:\s*(\d{1,2})\s*초)?)\s*(오전|오후|am|pm)?\s*(?:(z|utc|gmt|kst)(?![a-z]))?\s*([+-]\d{2}:?\d{2}|[+-]\d{1,2}(?![\d:]))?/i,
     );
     if (t) {
       const half = (t[1] || t[7] || "").toLowerCase();

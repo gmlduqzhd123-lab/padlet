@@ -1,5 +1,5 @@
-import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.18-9";
-import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.18-9";
+import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.24";
+import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.24";
 // Reused bytes are written once; the first selected referencing post owns the path.
 // 경로를 만들 때 쓰는 색인(첨부 → 첫 참조, 선택한 글 → 순서, 섹션)을 한 번만 만들어 둔다.
 // 첨부가 수천 개일 때 참조마다 목록 전체를 다시 훑지 않게 하려는 것이며, 만들어지는 경로는 같다.

@@ -8,21 +8,22 @@ import {
   splitPlan,
   makePartZip,
   workFile,
-} from "./export.js?v=2026.12.18-9";
-import { safeName, friendly, sizeLabel } from "./security.js?v=2026.12.18-9";
-import { LIMITS } from "./config.js?v=2026.12.18-9";
-import { S } from "./ui-state.js?v=2026.12.18-9";
-import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-9";
+} from "./export.js?v=2026.12.24";
+import { safeName, friendly, sizeLabel } from "./security.js?v=2026.12.24";
+import { LIMITS } from "./config.js?v=2026.12.24";
+import { S } from "./ui-state.js?v=2026.12.24";
+import { $, text, node, download } from "./ui-dom.js?v=2026.12.24";
 import {
   orderedPosts,
   options,
   shownAuthor,
   getExportBaseName,
   checkSave,
-} from "./ui-view.js?v=2026.12.18-9";
-import { setBusy } from "./ui-project.js?v=2026.12.18-9";
-import { bookState } from "./ui-book.js?v=2026.12.18-9";
-import { folioState } from "./ui-folio.js?v=2026.12.18-9";
+} from "./ui-view.js?v=2026.12.24";
+import { setBusy } from "./ui-project.js?v=2026.12.24";
+import { bookState } from "./ui-book.js?v=2026.12.24";
+import { folioState } from "./ui-folio.js?v=2026.12.24";
+import { attachmentName } from "./ui-print.js?v=2026.12.24";
 
 const SAVE_FAIL =
   "저장하지 못했습니다. 화면의 자료는 그대로이니 다시 시도해 주세요. 계속되면 다른 저장 방법을 써 보세요.";
@@ -42,12 +43,17 @@ export function printModel() {
   const sectionNames = new Map();
   for (const s of S.project.sections)
     if (!sectionNames.has(s.id)) sectionNames.set(s.id, s.name);
+  // 첨부 이름은 문집·학생별 포트폴리오와 같은 규칙(ui-print의 attachmentName)으로 적는다:
+  // 올린 파일이 있으면 그 파일의 이름, 없고 참조가 주소이면 읽을 수 있게 푼 이름.
+  const byId = new Map(S.assets.map((f) => [f.id, f]));
   const attachNames = new Map();
-  for (const a of S.project.attachments)
+  for (const a of S.project.attachments) {
+    const name = attachmentName(a, a.assetId ? byId.get(a.assetId) : null);
     for (const id of new Set(a.postIds)) {
       if (!attachNames.has(id)) attachNames.set(id, []);
-      attachNames.get(id).push(a.originalName || a.reference);
+      attachNames.get(id).push(name);
     }
+  }
   return {
     title: $("exportName").value.trim() || "패들렛 글 모음",
     basis: `내보내기 파일 기준 · 게시물 ${posts.length}개`,

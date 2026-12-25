@@ -186,6 +186,16 @@
   box-shadow: var(--shadow-sm);
 }
 
+/* 보통 버튼의 ‘마우스를 올렸을 때’ 바탕(짙은 초록)이 걸리면 짙은 글자가 보이지 않는다. 옅은 바탕을 따로 준다. */
+.view-pill:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.view-pill.active:hover:not(:disabled) {
+  background: var(--surface-pure);
+}
+
 /* 고대비(강제 색) 모드: 고른 보기 버튼을 안쪽 테두리로 표시한다. 키보드 포커스 표시(outline)와 겹치지 않게 버튼 위에 얹은 틀로 그린다. */
 @media (forced-colors: active) {
   .view-pill {

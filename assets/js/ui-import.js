@@ -1,5 +1,5 @@
 // 가져오기: 게시물 파일 읽기, 열 연결, 첨부 추가, 이어하기 파일 되살리기, 끌어다 놓기.
-import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.18-9";
+import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.24";
 import {
   fields,
   suggest,
@@ -8,18 +8,19 @@ import {
   unusedColumns,
   applyWork,
   restoreLinks,
-} from "./local-import.js?v=2026.12.18-9";
-import { summary } from "./export.js?v=2026.12.18-9";
-import { friendly } from "./security.js?v=2026.12.18-9";
-import { LIMITS } from "./config.js?v=2026.12.18-9";
-import { S } from "./ui-state.js?v=2026.12.18-9";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-9";
-import { installProject, setBusy, placeImportControls } from "./ui-project.js?v=2026.12.18-9";
-import { render } from "./ui-list.js?v=2026.12.18-9";
-import { applyBook } from "./ui-book.js?v=2026.12.18-9";
-import { applyFolio } from "./ui-folio.js?v=2026.12.18-9";
-import { importBoards } from "./ui-boards.js?v=2026.12.18-9";
-import { restoreBoards } from "./boards.js?v=2026.12.18-9";
+  zipNameNote,
+} from "./local-import.js?v=2026.12.24";
+import { summary } from "./export.js?v=2026.12.24";
+import { friendly } from "./security.js?v=2026.12.24";
+import { LIMITS } from "./config.js?v=2026.12.24";
+import { S } from "./ui-state.js?v=2026.12.24";
+import { $, text, node } from "./ui-dom.js?v=2026.12.24";
+import { installProject, setBusy, placeImportControls } from "./ui-project.js?v=2026.12.24";
+import { render } from "./ui-list.js?v=2026.12.24";
+import { applyBook } from "./ui-book.js?v=2026.12.24";
+import { applyFolio } from "./ui-folio.js?v=2026.12.24";
+import { importBoards } from "./ui-boards.js?v=2026.12.24";
+import { restoreBoards } from "./boards.js?v=2026.12.24";
 
 let autoImportTimer = null;
 export function cancelAutoImport() {
@@ -42,13 +43,6 @@ const READ_FAIL =
   "파일을 읽지 못했습니다. 파일이 손상되지 않았는지 확인하고 다시 올려 주세요.";
 function announce(e) {
   setImportStatus(friendly(e, READ_FAIL));
-}
-// 첨부 ZIP 안의 파일 이름을 EUC-KR로 읽었으면 CSV 인코딩처럼 화면에 알린다.
-function zipNameNote(files) {
-  const count = files.filter((f) => f.nameEncoding === "euc-kr").length;
-  return count
-    ? `첨부 ZIP 안의 파일 이름 ${count}개를 한국어 EUC-KR/CP949로 읽었습니다. 이름이 깨져 보이면 압축을 다시 만들어 올려 주세요.`
-    : "";
 }
 
 async function addLocalAssets() {

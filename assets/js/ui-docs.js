@@ -1,15 +1,15 @@
 // ‘모아보기’ 문서와 저장될 파일 미리 보기. 열려 있을 때만 만들고, 복사·저장은 누르는 순간에 새로 만든다.
-import { documents, finalize } from "./export.js?v=2026.12.18-9";
-import { sizeLabel } from "./security.js?v=2026.12.18-9";
-import { LIMITS } from "./config.js?v=2026.12.18-9";
-import { refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-9";
-import { S } from "./ui-state.js?v=2026.12.18-9";
-import { $, text, node, formatBytes, copyTextWithFeedback } from "./ui-dom.js?v=2026.12.18-9";
-import { orderedPosts, options } from "./ui-view.js?v=2026.12.18-9";
-import { clearSplit } from "./ui-save.js?v=2026.12.18-9";
-import { refreshBook } from "./ui-book.js?v=2026.12.18-9";
-import { refreshFolio } from "./ui-folio.js?v=2026.12.18-9";
-import { refreshBoards } from "./ui-boards.js?v=2026.12.18-9";
+import { documents, finalize } from "./export.js?v=2026.12.24";
+import { sizeLabel } from "./security.js?v=2026.12.24";
+import { LIMITS } from "./config.js?v=2026.12.24";
+import { refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.24";
+import { S } from "./ui-state.js?v=2026.12.24";
+import { $, text, node, formatBytes, copyTextWithFeedback } from "./ui-dom.js?v=2026.12.24";
+import { orderedPosts, options } from "./ui-view.js?v=2026.12.24";
+import { clearSplit } from "./ui-save.js?v=2026.12.24";
+import { refreshBook } from "./ui-book.js?v=2026.12.24";
+import { refreshFolio } from "./ui-folio.js?v=2026.12.24";
+import { refreshBoards } from "./ui-boards.js?v=2026.12.24";
 
 // docsDirty: ‘모아보기’의 글이 지금 선택·옵션과 맞지 않는다. zipDirty: 파일 미리 보기가 맞지 않는다.
 let docsDirty = true,

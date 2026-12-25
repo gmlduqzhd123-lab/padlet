@@ -27,6 +27,10 @@ test("parseRoster: 앞의 번호는 번호로 떼고 이름만 남긴다", () =>
   const r = parseRoster("1. 김하늘\n2번 이바다\n(3) 박산\n4 최강\n15: 정들\n");
   assert.deepEqual(names(r), ["김하늘", "이바다", "박산", "최강", "정들"]);
   assert.deepEqual(r.students.map((s) => s.no), ["1", "2", "3", "4", "15"]);
+  // 번호 뒤의 ‘번’은 숫자에 붙어 있거나 띄어 쓴 뒤 빈칸이 올 때만 번호 표시다. ‘번’으로 시작하는 이름(가상)을 자르지 않는다.
+  const beon = parseRoster("1 번개\n(2) 번영\n3 번 박산\n4번 번개둘\n5번김하늘\n6. 번지\n[7] 번 한별\n8\t번개셋");
+  assert.deepEqual(names(beon), ["번개", "번영", "박산", "번개둘", "김하늘", "번지", "한별", "번개셋"]);
+  assert.deepEqual(beon.students.map((s) => s.no), ["1", "2", "3", "4", "5", "6", "7", "8"]);
 });
 
 test("parseRoster: 쉼표로 나눈 이름과 표에서 복사한 줄(탭)을 읽고 머리글·숫자만 있는 칸은 이름으로 세지 않는다", () => {

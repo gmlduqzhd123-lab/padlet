@@ -116,6 +116,18 @@ const PARENT_TAGS = {
 for (const name of ["td", "th", "tr", "thead", "tbody", "tfoot", "caption", "colgroup", "col"]) PARENT_TAGS[name] = ["table"];
 // 안의 글을 지우거나 통째로 삼키는 태그. 닫는 태그가 뒤에 없으면(“<script> 태그는 …”) 뒤의 글이 모두 사라지므로 글로 본다.
 const SWALLOWING_TAGS = new Set(["script", "style", "iframe", "object", "svg", "math", "textarea"]);
+// 태그가 아주 깊게 겹친 본문(조작된 파일의 ‘<div>’ 수만 겹)은 브라우저가 글자를 뽑는 데 겹친 수의 제곱만큼 걸린다
+// (1MB 본문 하나에 2분). 그래서 뼈대를 만들 때 겹친 깊이를 세어 이 한도보다 깊은 태그는 뼈대에 넣지 않는다(안의 글은 그대로 둔다).
+// 브라우저도 이 깊이를 넘는 태그는 겹쳐 두지 않으므로 보통 문서의 결과는 달라지지 않는다.
+const DEPTH_LIMIT = 512;
+// 깊이를 만들지 않는 태그: 닫는 태그가 없는 것, 같은 태그가 다시 오면 스스로 닫히는 것, 안쪽을 글자 그대로 읽는 것(그 안에서는 겹치지 않는다).
+const FLAT_TAGS = new Set(
+  (
+    "br hr wbr img input area col embed source track " +
+    "p li dt dd option optgroup tr td th thead tbody tfoot caption colgroup rt rp " +
+    "script style iframe textarea"
+  ).split(" "),
+);
 const TAG_AT =
   /<(?:!doctype[^>]*>|\/([a-z][a-z0-9]*)(?:\s[^>]*)?>|([a-z][a-z0-9]*)((?:\s+[a-z_:][-\w:.]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>)/iy;
 const ATTR = /\s+([a-z_:][-\w:.]*)(\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/gi;
@@ -138,7 +150,8 @@ function scanHtml(raw) {
   const lastGt = text.lastIndexOf(">"),
     lastCommentEnd = text.lastIndexOf("-->");
   let html = "",
-    from = 0;
+    from = 0,
+    depth = 0;
   for (;;) {
     const at = text.indexOf("<", from);
     if (at < 0) break;
@@ -158,6 +171,11 @@ function scanHtml(raw) {
       if (closing) {
         ok = HTML_TAGS.has(closing);
         kept = `</${closing}>`;
+        if (ok && !FLAT_TAGS.has(closing) && depth) {
+          // 한도보다 깊어 뼈대에 넣지 않은 여는 태그의 짝이다. 함께 뺀다.
+          if (depth > DEPTH_LIMIT) kept = "";
+          depth--;
+        }
       } else if (name) {
         ok = HTML_TAGS.has(name);
         let attrs = 0;
@@ -178,6 +196,8 @@ function scanHtml(raw) {
         if (ok && SWALLOWING_TAGS.has(name) && !closesAfter(name, at)) ok = false;
         if (ok) tags.add(name);
         kept = `<${name}>`;
+        // ‘<div/>’처럼 스스로 닫는 꼴은 세지 않는다(덜 세는 쪽은 해가 없다).
+        if (ok && !FLAT_TAGS.has(name) && !m[0].endsWith("/>") && ++depth > DEPTH_LIMIT) kept = "";
       } else ok = true; // 문서 형식 선언(<!doctype …>)은 글이 아니므로 뺀다
     }
     if (ok) {

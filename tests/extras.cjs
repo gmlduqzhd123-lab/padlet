@@ -310,6 +310,15 @@ const metric = async (page, id) =>
       await page.locator("#savePrivacyNote").textContent(),
       /작성자 이름이 그대로 들어갑니다/,
     );
+    // ‘작성자’ 표시를 켜 둔 채로도, 저장할 글에 작성자가 하나도 없으면 ‘작성자 이름이 들어간다’고 하지 않는다.
+    await page.locator("#selectNone").click();
+    await page.locator(".post input").first().check();
+    const shownNoAuthorNote = await page.locator("#savePrivacyNote").textContent();
+    assert.match(shownNoAuthorNote, /^저장·복사·인쇄 문서에는 원문이 그대로 들어갑니다\. 저장할 글에는 작성자 정보가 없지만 제목·본문에 적힌 이름은 그대로이니, 다른 사람과 공유하기 전에 내용을 확인하세요\./);
+    assert.match(shownNoAuthorNote, /표시·저장 옵션/);
+    assert(!shownNoAuthorNote.includes("작성자 이름이 그대로"), shownNoAuthorNote);
+    await page.locator("#selectAll").click();
+    assert.match(await page.locator("#savePrivacyNote").textContent(), /원문과 작성자 이름이 그대로 들어갑니다/);
     out = await saveZip();
     assert(!out.text("00_안내와목록/읽어주세요.txt").includes("작성자 표시 끔"));
     pass("author display off is scoped to the collections: summary, notice and 읽어주세요 say the list CSV and JSON keep names unless anonymised");

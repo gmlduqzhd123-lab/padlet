@@ -2,7 +2,7 @@
 // .docx는 XML 파일 몇 개를 ZIP으로 묶은 것이다. 여기서는 그 XML과 넣을 파일 목록까지만 만들고, 묶는 일은 화면 모듈이 한다.
 // 원문은 믿지 않는 자료다. 모든 글자는 XML 글자로만 넣고(태그·속성으로 읽히지 않게 바꾼다), XML에 둘 수 없는 제어 문자는 뺀다.
 // 문서에는 링크·매크로·바깥 자료를 넣지 않는다. 그림은 사용자가 올린 파일의 바이트만 문서 안에 담는다.
-import { utf8 } from "./security.js?v=2026.12.18-9";
+import { utf8 } from "./security.js?v=2026.12.24";
 
 export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 // 그림은 96dpi로 보고 크기를 정한다(1px = 9525 EMU). A4에 여백 2.54cm를 뺀 폭과, 쪽 높이의 절반쯤까지만 키운다.

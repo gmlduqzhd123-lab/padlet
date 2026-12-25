@@ -166,7 +166,15 @@ const server = http.createServer((req, res) => {
     assert(unitTests.length > 0, "tests/unit has no *.test.mjs");
     const unitStep = workflow.indexOf("node --test tests/unit/*.test.mjs");
     assert(unitStep > 0 && unitStep < workflow.indexOf("playwright@"), "unit tests run in CI before Playwright is installed");
-    pass(`CI runs all ${suites.length} browser suites under tests/ and the ${unitTests.length} unit test files (before Playwright is installed)`);
+    // 버전 검사는 시험과 다른 작업에서 돈다(버전을 올리기 전에도 단위·브라우저 시험의 결과가 보이게).
+    // 풀 리퀘스트에서는 합친 커밋의 첫째 부모와 견주므로 커밋을 두 겹 받는다. (스크립트 자체는 tests/unit/tools.test.mjs가 돌려 본다.)
+    const jobAt = (name) => workflow.indexOf(`\n  ${name}:\n`);
+    const versionJob = workflow.slice(jobAt("version"), jobAt("browser-tests"));
+    assert(jobAt("version") > 0 && jobAt("version") < jobAt("browser-tests"), "tests.yml has a separate `version` job before `browser-tests`");
+    assert(versionJob.includes("tools/set-version.cjs --check") && versionJob.includes("tools/check-version-bump.cjs HEAD^1") && /fetch-depth: 2\b/.test(versionJob), "the version job checks out two commits and compares a pull request with HEAD^1");
+    assert(!workflow.slice(jobAt("browser-tests")).includes("check-version-bump"), "the test jobs do not depend on the version check");
+    assert(/node tests\/\$t\.cjs \|\| failed=/.test(workflow), "the suite loop keeps going after a failed suite and reports it at the end");
+    pass(`CI runs all ${suites.length} browser suites under tests/ and the ${unitTests.length} unit test files (before Playwright is installed); the version check is a separate job`);
 
     // 7) 브라우저에서: 스타일이 같은 순서로 적용되고, 나눈 모듈이 오류 없이 시작해 끝까지 동작한다.
     const site = `http://127.0.0.1:${server.address().port}/repo/`;

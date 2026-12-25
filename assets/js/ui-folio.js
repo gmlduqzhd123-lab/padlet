@@ -13,19 +13,19 @@ import {
   FOLIO_GUESS,
   pictureFloor,
   sampleOrder,
-} from "./folio.js?v=2026.12.18-9";
-import { LIMITS } from "./config.js?v=2026.12.18-9";
-import { friendly, safeName, sizeLabel, utf8 } from "./security.js?v=2026.12.18-9";
-import { makeZip } from "./export.js?v=2026.12.18-9";
-import { S } from "./ui-state.js?v=2026.12.18-9";
-import { $, text, node, download } from "./ui-dom.js?v=2026.12.18-9";
-import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.18-9";
-import { setBusy } from "./ui-project.js?v=2026.12.18-9";
-import { showOnlyPosts } from "./ui-list.js?v=2026.12.18-9";
-import { getSafeImageMime } from "./ui-detail.js?v=2026.12.18-9";
-import { rosterResult } from "./ui-roster.js?v=2026.12.18-9";
-import { clearCustomPrint, startCustomPrint, attachmentName, printPictures, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.18-9";
-import { wordFile, studentWord, saveStudentWord, preparePictures, preparedPicture } from "./ui-word.js?v=2026.12.18-9";
+} from "./folio.js?v=2026.12.24";
+import { LIMITS } from "./config.js?v=2026.12.24";
+import { friendly, safeName, sizeLabel, utf8 } from "./security.js?v=2026.12.24";
+import { makeZip } from "./export.js?v=2026.12.24";
+import { S } from "./ui-state.js?v=2026.12.24";
+import { $, text, node, download } from "./ui-dom.js?v=2026.12.24";
+import { orderedPosts, options, shownAuthor, checkSave } from "./ui-view.js?v=2026.12.24";
+import { setBusy } from "./ui-project.js?v=2026.12.24";
+import { showOnlyPosts } from "./ui-list.js?v=2026.12.24";
+import { getSafeImageMime } from "./ui-detail.js?v=2026.12.24";
+import { rosterResult } from "./ui-roster.js?v=2026.12.24";
+import { clearCustomPrint, startCustomPrint, attachmentName, printPictures, pictureFigure, settlePictures } from "./ui-print.js?v=2026.12.24";
+import { wordFile, studentWord, saveStudentWord, preparePictures, preparedPicture } from "./ui-word.js?v=2026.12.24";
 
 // 이름은 그림인데 열어 보니 그림이 아니었던 파일(바이트 묶음으로 기억). 그림 대신 첨부 파일로 적는다.
 let notPictures = new WeakSet();
@@ -238,7 +238,8 @@ export function refreshFolio() {
     const li = node("li");
     const who = node("span");
     who.className = "roster-review-what";
-    who.append(node("strong", s.label), ` ${folioCount(s)}`);
+    // 작성자를 알 수 없는 글 묶음은 이름표가 ‘…글’로 끝난다. ‘글 글 1편’이 되지 않게 세는 말의 앞 ‘글 ’을 뗀다(요약 줄과 같은 말).
+    who.append(node("strong", s.label), ` ${s.known ? folioCount(s) : folioCount(s).replace(/^글 /, "")}`);
     if (s.note) who.append(node("small", " " + s.note));
     if (rowNote && rowNote.key === rowKey(s)) {
       const result = node("small", " " + rowNote.text);

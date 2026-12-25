@@ -1,10 +1,10 @@
 // 인쇄 전용 문서(#printDoc)를 문집·포트폴리오처럼 따로 만든 문서로 채울 때의 공통 절차.
 // 보통 인쇄 문서(ui-save)와 섞이지 않게 S.printMode로 구분하고, 그림의 임시 주소는 인쇄가 끝나면 푼다.
 // 그림은 올린 원본이 아니라 워드와 같은 ‘다시 그린 그림’을 넣는다(printPictures). 첨부를 문서에 적을 이름도 여기서 정한다.
-import { S } from "./ui-state.js?v=2026.12.18-9";
-import { $, node } from "./ui-dom.js?v=2026.12.18-9";
-import { getSafeImageMime } from "./ui-detail.js?v=2026.12.18-9";
-import { preparePictures } from "./ui-word.js?v=2026.12.18-9";
+import { S } from "./ui-state.js?v=2026.12.24";
+import { $, node } from "./ui-dom.js?v=2026.12.24";
+import { getSafeImageMime } from "./ui-detail.js?v=2026.12.24";
+import { preparePictures } from "./ui-word.js?v=2026.12.24";
 
 // 그림이 그려질 준비가 될 때까지 기다리는 한도.
 const IMAGE_WAIT = 8000;

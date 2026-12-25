@@ -1,16 +1,16 @@
 // 작업 한 건의 시작과 끝: 결과 화면으로 넘어가기, 처음으로 되돌리기, 처리 중 잠금.
-import { resetRewritePrep, refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.18-9";
-import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-9";
-import { $, text, node, narrowLayout } from "./ui-dom.js?v=2026.12.18-9";
-import { render, clearList, scrollNow } from "./ui-list.js?v=2026.12.18-9";
-import { closeDetail, clearDetail } from "./ui-detail.js?v=2026.12.18-9";
-import { forgetDocs } from "./ui-docs.js?v=2026.12.18-9";
-import { clearSplit } from "./ui-save.js?v=2026.12.18-9";
-import { cancelAutoImport } from "./ui-import.js?v=2026.12.18-9";
-import { resetRoster } from "./ui-roster.js?v=2026.12.18-9";
-import { resetBook } from "./ui-book.js?v=2026.12.18-9";
-import { resetFolio } from "./ui-folio.js?v=2026.12.18-9";
-import { resetBoards } from "./ui-boards.js?v=2026.12.18-9";
+import { resetRewritePrep, refreshRewritePrep } from "./rewrite-ui.js?v=2026.12.24";
+import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.24";
+import { $, text, node, narrowLayout } from "./ui-dom.js?v=2026.12.24";
+import { render, clearList, scrollNow } from "./ui-list.js?v=2026.12.24";
+import { closeDetail, clearDetail } from "./ui-detail.js?v=2026.12.24";
+import { forgetDocs } from "./ui-docs.js?v=2026.12.24";
+import { clearSplit } from "./ui-save.js?v=2026.12.24";
+import { cancelAutoImport } from "./ui-import.js?v=2026.12.24";
+import { resetRoster } from "./ui-roster.js?v=2026.12.24";
+import { resetBook } from "./ui-book.js?v=2026.12.24";
+import { resetFolio } from "./ui-folio.js?v=2026.12.24";
+import { resetBoards } from "./ui-boards.js?v=2026.12.24";
 
 // 열 연결·인코딩 설정 묶음은 시작 화면의 접이식 메뉴에 있다가, 결과 화면에서는 대화상자로 옮겨 다시 쓴다.
 export function placeImportControls(inDialog) {
@@ -98,6 +98,11 @@ function placeToolsJump() {
       return;
     }
     show = $("posts").getBoundingClientRect().top <= spot.top;
+    // 글이 많아 목록 끝에 ‘다음 N개 더 보기’ 버튼이 있을 때: 그 버튼이 이 버튼 자리에 걸쳐 있는 동안에도 띄우지 않는다
+    // (오른쪽 끝의 ‘남은 글 N개’를 가리고, 그곳을 누르면 글을 더 보는 대신 수업 도구로 건너뛰게 된다).
+    const more = $("posts").querySelector(".list-more")?.getBoundingClientRect();
+    if (show && more && more.width && more.bottom > spot.top && more.top < spot.bottom && more.right > spot.left && more.left < spot.right)
+      show = false;
   }
   jump.hidden = !show;
 }

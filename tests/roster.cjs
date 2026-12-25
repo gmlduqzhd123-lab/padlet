@@ -195,6 +195,8 @@ const SECRET = "로스터전용";
     await page.waitForFunction(() => document.getElementById("metricTotal").textContent === "12");
     assert.equal(await page.locator("#rosterResult").isHidden(), true);
     await page.locator("#rosterDrawer > summary").click();
+    // 입력 칸의 설명이 읽을 수 있는 표기(번호·학번·‘3반 4번’)를 알려 준다.
+    assert.match(await page.locator("label[for=rosterNames]").innerText(), /앞에 번호나 학번, ‘3반 4번’을 붙여도 됩니다/);
     await page.fill("#rosterNames", ROSTER);
     await page.click("#rosterCheck");
     await page.locator("#rosterResult").waitFor({ state: "visible" });

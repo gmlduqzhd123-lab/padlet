@@ -1,8 +1,8 @@
 // 학생별 포트폴리오: 체크한 글을 학생별로 모아 학생마다 한 묶음(인쇄 쪽·개별 파일)으로 만든다.
 // 화면(DOM)에 의존하지 않는 계산만 둔다. 게시물 자료는 읽기만 하고 고치지 않는다.
 // 없는 정보(작성자·작성일·섹션)는 지어내지 않고 그 줄을 뺀다. 누가 썼는지 모르는 글은 따로 한 묶음으로 둔다.
-import { csv, escapeHtml, safeName, utf8, validPath } from "./security.js?v=2026.12.18-9";
-import { nameKey } from "./roster.js?v=2026.12.18-9";
+import { csv, escapeHtml, safeName, utf8, validPath } from "./security.js?v=2026.12.24";
+import { nameKey } from "./roster.js?v=2026.12.24";
 
 export const FOLIO_LIMITS = { title: 60 };
 export const FOLIO_BASES = ["author", "roster"];

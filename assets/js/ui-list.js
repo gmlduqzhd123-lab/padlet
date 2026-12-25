@@ -1,11 +1,11 @@
 // 결과 화면의 숫자 카드·안내 문구와 글 목록, 검색·필터·정렬·전체 선택.
-import { summary } from "./export.js?v=2026.12.18-9";
-import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.18-9";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-9";
-import { orderedPosts, orderNote } from "./ui-view.js?v=2026.12.18-9";
-import { renderDetail, discardEditOk, focusDetail, lockWhileBusy } from "./ui-detail.js?v=2026.12.18-9";
-import { markDocsDirty } from "./ui-docs.js?v=2026.12.18-9";
-import { refreshRoster } from "./ui-roster.js?v=2026.12.18-9";
+import { summary } from "./export.js?v=2026.12.24";
+import { S, LIST_PAGE } from "./ui-state.js?v=2026.12.24";
+import { $, text, node } from "./ui-dom.js?v=2026.12.24";
+import { orderedPosts, orderNote } from "./ui-view.js?v=2026.12.24";
+import { renderDetail, discardEditOk, focusDetail, lockWhileBusy } from "./ui-detail.js?v=2026.12.24";
+import { markDocsDirty } from "./ui-docs.js?v=2026.12.24";
+import { refreshRoster } from "./ui-roster.js?v=2026.12.24";
 
 // 검색·필터·정렬 결과 전체(화면에 그리지 않은 글 포함). ‘보이는 글 선택’이 이 목록을 쓴다.
 let visiblePostIds = [];
@@ -157,14 +157,17 @@ export function renderSummary() {
     card.setAttribute("aria-pressed", String(isActive));
   }
 
+  const hasAuthors = S.project.posts.some((p) => p.selected && p.authorOriginal);
   text(
     "savePrivacyNote",
     $("anonymizeAuthors").checked
       ? "작성자 칸은 ‘작성자N’으로 바뀌어 저장됩니다. 제목·본문·댓글·첨부 파일 안에 적힌 이름은 그대로이니 공유 전에 직접 확인하세요."
       : $("showAuthor").checked
-        ? "저장·복사·인쇄 문서에는 원문과 작성자 이름이 그대로 들어갑니다. 다른 사람과 공유하기 전에 내용을 확인하세요. 이름을 가리려면 아래 ‘표시·저장 옵션’을 여세요."
-        : // 저장할 글에 작성자가 있을 때만 ‘이름이 그대로 들어간다’고 말한다(읽어주세요.txt와 같은 기준).
-          S.project.posts.some((p) => p.selected && p.authorOriginal)
+        ? // 저장할 글에 작성자가 있을 때만 ‘이름이 그대로 들어간다’고 말한다(읽어주세요.txt와 같은 기준).
+          hasAuthors
+          ? "저장·복사·인쇄 문서에는 원문과 작성자 이름이 그대로 들어갑니다. 다른 사람과 공유하기 전에 내용을 확인하세요. 이름을 가리려면 아래 ‘표시·저장 옵션’을 여세요."
+          : "저장·복사·인쇄 문서에는 원문이 그대로 들어갑니다. 저장할 글에는 작성자 정보가 없지만 제목·본문에 적힌 이름은 그대로이니, 다른 사람과 공유하기 전에 내용을 확인하세요. 표시 방법은 아래 ‘표시·저장 옵션’에서 바꿉니다."
+        : hasAuthors
           ? "‘작성자’ 표시를 꺼서 글모음 문서(저장·복사·인쇄)에서는 작성자 줄이 빠집니다. ZIP·폴더에 함께 들어가는 게시물목록.csv와 원문데이터.json에는 작성자 이름이 그대로 들어가니, 파일에서 이름을 빼려면 아래 ‘표시·저장 옵션’에서 ‘작성자 이름 가리기’를 켜세요."
           : "‘작성자’ 표시를 꺼서 글모음 문서(저장·복사·인쇄)에서는 작성자 줄이 빠집니다. 저장할 글에는 작성자 정보가 없어 게시물목록.csv와 원문데이터.json의 작성자 칸도 비어 있습니다. 제목·본문에 적힌 이름은 그대로이니 공유 전에 직접 확인하세요.",
   );

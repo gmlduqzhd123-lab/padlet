@@ -65,6 +65,8 @@ const server = http.createServer((req, res) => {
       true,
     );
     await page.keyboard.press("Enter");
+    // 주소의 # 부분은 키를 누른 바로 그 순간에는 아직 안 바뀌어 있을 수 있다(드물게 빈 값이 읽혔다). 바뀔 때까지 기다린 뒤 본다.
+    await page.waitForFunction(() => location.hash === "#import");
     assert.equal(new URL(page.url()).hash, "#import");
     checks.push("keyboard skip link reaches the import card");
 
@@ -257,6 +259,89 @@ const server = http.createServer((req, res) => {
     assert(ratios[1] >= 4.5, `offline note contrast ${ratios[1]}:1 on rgb(${background})`);
     checks.push(`footer notes reach 4.5:1 on the real background (version ${ratios[0]}:1, offline note ${ratios[1]}:1)`);
     await page.evaluate(() => scrollTo(0, 0));
+
+    // 마우스를 올린 버튼의 글자가 바탕과 구별된다. 밑줄 글자 버튼(.link-btn)과 보기 전환 버튼(.view-pill)은 바탕이 없는데,
+    // 보통 버튼의 hover 바탕(짙은 초록)이 그대로 걸려 같은 색 글자가 보이지 않던 적이 있다(1.3:1).
+    await page.setViewportSize({ width: 1440, height: 1050 });
+    const wasOpen = await page.evaluate(() =>
+      [...document.querySelectorAll("#resultScreen details")].map((d) => {
+        const open = d.open;
+        d.open = true;
+        return open;
+      }),
+    );
+    await page.waitForFunction(() => document.querySelectorAll("#folioList .link-btn").length > 0);
+    const hovered = [],
+      kinds = new Set();
+    for (const handle of await page.locator("button:visible").elementHandles()) {
+      if (!(await handle.isVisible()) || (await handle.isDisabled())) continue;
+      // 모양이 같은 버튼(같은 클래스, 같은 상자 안)은 하나만 본다.
+      const kind = await handle.evaluate((el) => `${el.className}|${el.closest("[id]:not(button)")?.id}|${el.getAttribute("aria-pressed")}`);
+      if (kinds.has(kind)) continue;
+      kinds.add(kind);
+      await handle.scrollIntoViewIfNeeded();
+      await handle.hover({ force: true });
+      const state = await handle.evaluate(async (el) => {
+        if (!el.matches(":hover")) return null;
+        // 색이 바뀌는 동안(0.15초)이 아니라 다 바뀐 뒤의 색을 잰다.
+        await Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {})));
+        const parse = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+        let paper = [255, 255, 255];
+        for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+          const c = parse(getComputedStyle(n).backgroundColor);
+          if (c.length === 3 || c[3] >= 0.5) {
+            paper = c.slice(0, 3);
+            break;
+          }
+        }
+        const style = getComputedStyle(el);
+        return {
+          what: `${el.id || el.className} ‘${el.textContent.trim().slice(0, 16)}’`,
+          link: el.classList.contains("link-btn"),
+          pill: el.classList.contains("view-pill"),
+          inFolio: !!el.closest("#folioList"),
+          ink: parse(style.color).slice(0, 3),
+          paper,
+        };
+      });
+      if (state) hovered.push(state);
+    }
+    await page.mouse.move(0, 0);
+    const hoverRatio = (b) => {
+      const [hi, lo] = [luminance(b.ink), luminance(b.paper)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const weak = hovered.filter((b) => hoverRatio(b) < 4.5).map((b) => `${b.what} ${hoverRatio(b).toFixed(2)}:1`);
+    assert.deepEqual(weak, [], "buttons whose text is hard to read while the mouse is over them");
+    assert(hovered.length >= 20, "kinds of buttons hovered: " + hovered.length);
+    assert(hovered.filter((b) => b.link).length >= 4 && hovered.some((b) => b.link && b.inFolio), "underlined text buttons were hovered, also in the student list");
+    assert(hovered.filter((b) => b.pill).length >= 2, "view buttons were hovered");
+    // 학생 목록은 넘치는 부분을 잘라 낸다. 줄 끝 ‘워드 받기’에 키보드 포커스가 가도 테두리가 오른쪽에서 잘리지 않는다.
+    await page.locator("#folioList li").first().locator(".link-btn").nth(2).focus();
+    await page.keyboard.press("Tab");
+    // 버튼의 모양 바뀜(0.15초)이 끝난 뒤의 테두리 자리를 잰다.
+    await page.waitForTimeout(400);
+    const ring = await page.evaluate(() => {
+      const el = document.activeElement,
+        list = document.getElementById("folioList"),
+        style = getComputedStyle(el),
+        box = el.getBoundingClientRect(),
+        edge = list.getBoundingClientRect();
+      return {
+        text: el.textContent,
+        shown: el.matches(":focus-visible") && style.outlineStyle !== "none",
+        right: box.right + parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth),
+        left: box.left - parseFloat(style.outlineOffset) - parseFloat(style.outlineWidth),
+        clipRight: edge.left + list.clientLeft + list.clientWidth,
+        clipLeft: edge.left + list.clientLeft,
+      };
+    });
+    assert.equal(ring.text, "워드 받기");
+    assert(ring.shown, "keyboard focus on the row button shows an outline");
+    assert(ring.right <= ring.clipRight + 0.5 && ring.left >= ring.clipLeft - 0.5, "the focus outline of the last row button is inside the list box: " + JSON.stringify(ring));
+    await page.evaluate((open) => [...document.querySelectorAll("#resultScreen details")].forEach((d, i) => (d.open = open[i])), wasOpen);
+    await page.evaluate(() => scrollTo(0, 0));
+    checks.push(`mouse over: all ${hovered.length} kinds of buttons on the result screen keep readable text (4.5:1 or more), including the underlined text buttons and the view buttons; the focus outline of the last button in a student row is not cut off`);
 
     for (const width of [360, 390, 768, 1024]) {
       await page.setViewportSize({ width, height: 844 });
