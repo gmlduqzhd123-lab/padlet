@@ -460,7 +460,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       assert.equal(unitHtml.bad, undefined);
       assert.equal(await p.evaluate(() => window.bad), undefined, "script, onerror and onload in the body must never run");
       assert.deepEqual(p.outside, [], "nothing in the body may be loaded");
-      assert.deepEqual(p.problems, [], "no console error (event attributes are dropped before parsing)");
+      assert.deepEqual(p.problems, [], "no console error (event attributes are dropped before parsing): " + JSON.stringify(p.problems));
       await p.close();
       pass("angle-bracket text (<My Dream>, <Summary>, a<b … b>c, #include <stdio.h>, #include <map>, List<String>) survives in body, comments, search and the organized view; real HTML still becomes text; tags nested 60,000 deep do not stall the page; nothing runs or loads");
     }
@@ -526,7 +526,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       assert.equal(photo.length, 1, entries.join("\n"));
       assert(photo[0].endsWith(".jpg"), "a long attachment name keeps its extension: " + photo[0]);
       assert(entries.some((e) => e.includes("photognp.exe")), "the title with a direction override is written without it");
-      assert.deepEqual(p.problems, []);
+      assert.deepEqual(p.problems, [], "console or page errors: " + JSON.stringify(p.problems));
       await p.close();
       pass("safe names: cut first then strip trailing spaces and dots, long file names keep their extension, hidden direction and zero-width characters are removed (unit and real ZIP)");
     }
@@ -619,7 +619,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       const resumedNote = await p.locator("#importNote").textContent();
       assert.match(resumedNote, /작업 이어하기 파일을 열었습니다.*연결 2개를 되살렸습니다.*첨부 ZIP 안의 파일 이름 2개를 한국어 EUC-KR\/CP949로 읽었습니다/);
       assert(!JARGON.test(resumedNote), resumedNote);
-      assert.deepEqual(p.problems, []);
+      assert.deepEqual(p.problems, [], "console or page errors: " + JSON.stringify(p.problems));
       await p.close();
 
       // (a-2) 이전 버전(2026.12.18-9까지)에서 저장한 이어하기 파일: 그때는 같은 ZIP의 이름을 바이트마다 한 글자로 적었고(‘Ä·ÆäÀÎ.png’),
@@ -638,7 +638,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       assert.deepEqual(got.attachments.map((a) => a.status), ["user_confirmed", "user_confirmed"], "hand-made links written with the old spelling come back");
       assert.equal(await p.locator("#metricUnresolved").textContent(), "0");
       assert.match(await p.locator("#importNote").textContent(), /연결 2개를 되살렸습니다/);
-      assert.deepEqual(p.problems, []);
+      assert.deepEqual(p.problems, [], "console or page errors: " + JSON.stringify(p.problems));
       // 모듈 단위: 다시 읽은 이름이 맞을 때만 잇는다. 크기만 같은 다른 파일, 이름이 맞아도 크기가 다른 파일로는 잇지 않는다.
       const reread = await p.evaluate(
         async ({ V, old }) => {
@@ -687,7 +687,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       const boardsNote = await p.locator("#importNote").textContent();
       assert.match(boardsNote, /보드 2개를 합쳤습니다.*첨부 ZIP 안의 파일 이름 2개를 한국어 EUC-KR\/CP949로 읽었습니다\. 이름이 깨져 보이면 압축을 다시 만들어 올려 주세요\.$/);
       assert(!JARGON.test(boardsNote), boardsNote);
-      assert.deepEqual(p.problems, []);
+      assert.deepEqual(p.problems, [], "console or page errors: " + JSON.stringify(p.problems));
       await p.close();
 
       // (b) 길이가 같은 서로 다른 한글 이름 셋: ‘같은 이름이 두 번’이라며 거절하지 않는다.
@@ -761,7 +761,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       assert.deepEqual(zipUnit.unreadable, [["\u00ff\u00fe.png", 1, ""]]);
       assert.deepEqual(zipUnit.flagged, [["캠페인.png", 4, ""]]);
       assert.deepEqual(zipUnit.ascii, [["plain.txt", 2, ""]]);
-      assert.deepEqual(p.problems, []);
+      assert.deepEqual(p.problems, [], "console or page errors: " + JSON.stringify(p.problems));
       await p.close();
       pass("attachment ZIP names without the UTF-8 flag: CP949 and unflagged UTF-8 names link automatically, the EUC-KR reading is shown (also when reopening a work file with the ZIP and when merging several boards), links saved by the previous version with byte-per-letter names come back, different names are not called duplicates, real duplicates and unsafe paths are still refused");
     }
@@ -840,7 +840,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       assert(bottomMs < 10000, `a stray cell in the last row took ${bottomMs}ms`);
       read = await p.evaluate(async (V) => (await import("./assets/js/ui-state.js" + V)).S.project.posts.map((x) => [x.titleOriginal, x.provenance.row]), V);
       assert.deepEqual(read.slice(-2), [["가상 글 30", 31], ["멀리 있는 글", 1048576]]);
-      assert.deepEqual(p.problems, []);
+      assert.deepEqual(p.problems, [], "console or page errors: " + JSON.stringify(p.problems));
       await p.close();
 
       // (b-2) 엑셀 한도(1,048,576줄 · 16,384열) 밖의 주소를 적은 칸 하나: 범위는 A1:C3이라고 적혀 있어도 그 칸을 따라가
@@ -858,7 +858,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
         assert(/주세요\.$/.test(said) && !JARGON.test(said) && !/기술 정보|Invalid|array/i.test(said), said);
         assert(outsideMs < 5000, `${label}: refusing took ${outsideMs}ms`);
         assert.equal(await p.locator("#posts .post").count(), 0);
-        assert.deepEqual(p.problems, []);
+        assert.deepEqual(p.problems, [], "console or page errors: " + JSON.stringify(p.problems));
         await p.close();
       }
 
@@ -889,7 +889,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       await p.locator("#dataFile").setInputFiles(book("shifted.xlsx", shifted));
       await imported(p, 2);
       assert.deepEqual((await posts(p)).posts.map((x) => [x.title, x.source]), [["가상 글 1", "열기"], ["가상 글 2", "https://example.invalid/post/2"]]);
-      assert.deepEqual(p.problems, []);
+      assert.deepEqual(p.problems, [], "console or page errors: " + JSON.stringify(p.problems));
       await p.close();
       pass(`a 20KB-or-smaller XLSX that claims the range A1:XFD3000 imports in ${declaredMs}ms; one stray cell in the last column (${farMs}ms) or the last row (${bottomMs}ms) still opens with its row number; a cell address outside the Excel grid (row 1,048,577 · 120,000,000 · 300,000,000, column 16,385) is refused at once in plain words; content really spread over 403 rows × 16,384 columns is refused in plain words in ${refusedMs}ms; a table that does not start at A1 still reads correctly`);
     }
@@ -927,7 +927,7 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
       // 받은 바이트는 저마다 제 버퍼 전체를 쓴다(다른 파일과 버퍼를 나눠 쓰지 않는다).
       for (const f of moved.first) assert(f[3] === 0 && f[4] === f[1], "each file owns its buffer: " + f[0]);
       assert.deepEqual(moved.second, moved.first, "the worker still works after its buffers were moved");
-      assert.deepEqual(p.problems, []);
+      assert.deepEqual(p.problems, [], "console or page errors: " + JSON.stringify(p.problems));
       await p.close();
       pass("attachment bytes are moved (not copied) from the reader to the page: ZIP entries, loose and empty files arrive intact twice in a row");
     }

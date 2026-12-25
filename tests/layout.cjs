@@ -418,20 +418,17 @@ const server = http.createServer((req, res) => {
       { width: 1366, height: 900 },
     ]) {
       const start = await open(viewport, viewport.width < 1000);
+      await start.evaluate(() => document.fonts.ready);
       const found = await start.evaluate(() => {
         const p = document.querySelector("#dropZone .upload-step-body p");
         const size = getComputedStyle(p).fontSize;
-        const lines = (n) => {
-          const range = document.createRange();
-          range.selectNodeContents(n);
-          return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
-        };
+        // 강조 글이 몇 줄에 걸치는지는 보지 않는다. 문장 속 글자라 글꼴 폭에 따라 줄 끝에서 자연스럽게 넘어갈 수 있다
+        // (390px에서 글꼴만 고정폭으로 바꿔도 두 줄에 걸친다). 문단이 조각나지 않았는지는 아래 innerText 검사가 본다.
         return {
           inline: [...p.querySelectorAll("strong")].map((n) => [
             n.textContent,
             getComputedStyle(n).display,
             getComputedStyle(n).fontSize === size,
-            lines(n),
           ]),
           paragraph: p.innerText,
           titles: [...document.querySelectorAll(".upload-step-body > strong")].map((n) => [
@@ -445,10 +442,10 @@ const server = http.createServer((req, res) => {
       assert.deepEqual(
         found.inline,
         [
-          ["여러 보드", "inline", true, 1],
-          ["작업 이어하기 파일", "inline", true, 1],
+          ["여러 보드", "inline", true],
+          ["작업 이어하기 파일", "inline", true],
         ],
-        label,
+        label + " " + JSON.stringify(found.inline),
       );
       assert(!found.paragraph.includes("\n"), label + " paragraph is broken into pieces: " + JSON.stringify(found.paragraph));
       assert.match(found.paragraph, /여러 보드를 한 번에 합치려면.*작업 이어하기 파일\(\.json\)을 올리면/, label);
