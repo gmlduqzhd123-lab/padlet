@@ -130,6 +130,8 @@ const FLAT_TAGS = new Set(
 );
 const TAG_AT =
   /<(?:!doctype[^>]*>|\/([a-z][a-z0-9]*)(?:\s[^>]*)?>|([a-z][a-z0-9]*)((?:\s+[a-z_:][-\w:.]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>)/iy;
+// <style> 안은 닫는 태그가 나올 때까지 모두 스타일 글이다(브라우저가 읽는 방식과 같다).
+const STYLE_END = /<\/style(?=[\s/>])/gi;
 const ATTR = /\s+([a-z_:][-\w:.]*)(\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/gi;
 // 원문을 훑어 진짜 태그와 태그가 아닌 ‘<’를 가른다. 돌려주는 html은 글자만 뽑는 데 쓸 뼈대다:
 // 진짜 태그는 이름만 남기고(속성은 모두 버린다 — 주소·이벤트 속성이 없으니 아무것도 불러오거나 실행할 수 없다),
@@ -195,6 +197,17 @@ function scanHtml(raw) {
           ok = false;
         if (ok && SWALLOWING_TAGS.has(name) && !closesAfter(name, at)) ok = false;
         if (ok) tags.add(name);
+        if (ok && name === "style") {
+          // 스타일 내용은 글이 아니라 어차피 지운다. 뼈대에 넣지 않고 닫는 태그 뒤로 건너뛴다.
+          // (넣으면 일부 브라우저가 ‘인라인 스타일을 CSP가 막았다’는 콘솔 오류를 글마다 남긴다. 적용되는 것은 없지만 소음이다.)
+          STYLE_END.lastIndex = at + m[0].length;
+          const end = STYLE_END.exec(text);
+          const gt = end ? text.indexOf(">", end.index) : -1;
+          if (gt >= 0) {
+            from = gt + 1;
+            continue;
+          }
+        }
         kept = `<${name}>`;
         // ‘<div/>’처럼 스스로 닫는 꼴은 세지 않는다(덜 세는 쪽은 해가 없다).
         if (ok && !FLAT_TAGS.has(name) && !m[0].endsWith("/>") && ++depth > DEPTH_LIMIT) kept = "";

@@ -435,7 +435,23 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
           flat: s.plainText("<ul>" + "<li>줄".repeat(2000) + "</ul>" + "<p>문단".repeat(2000) + "</p>") === "줄\n".repeat(2000) + "문단\n".repeat(2000),
           tags: [...s.htmlTags(nest(600))].join(","),
         };
+        // 스타일 내용은 글자 뽑기용 문서에 넣지 않는다. 넣으면 일부 브라우저(CI의 Chromium 153)가 글마다
+        // ‘인라인 스타일을 CSP가 막았다’는 콘솔 오류를 남긴다. 브라우저 판과 상관없이 보려고 넘겨지는 글을 직접 본다.
+        const parsed = [];
+        const parse = DOMParser.prototype.parseFromString;
+        DOMParser.prototype.parseFromString = function (text, ...rest) {
+          parsed.push(String(text));
+          return parse.call(this, text, ...rest);
+        };
+        const styleTexts = [
+          "<div>앞</div><style>@import url(http://example.invalid/a.css); p{color:red}</style>뒤",
+          "<p>앞</p><STYLE >b{} /* <b>굵게</b> */</STYLE >뒤<style>i{}</style >끝",
+          "<div>앞<style>a{}</style></div><s>지움</s>",
+        ].map((t) => s.plainText(t));
+        DOMParser.prototype.parseFromString = parse;
+        const style = { texts: styleTexts, parsed: parsed.length, leaked: parsed.filter((t) => /<style|color:red|@import|b\{\}/i.test(t)) };
         return {
+          style,
           deepTexts,
           deepMs,
           deep,
@@ -448,6 +464,9 @@ const JARGON = /MiB|Worker|중앙 디렉터리|예산|schemaVersion|bodyOriginal
         };
       }, V);
       assert.deepEqual(unitHtml.kept, [], "plain text with angle brackets must stay as written");
+      assert.deepEqual(unitHtml.style.texts, ["앞\n뒤", "앞\n뒤끝", "앞\n[삭제 표시: 지움]"], "style content is not text");
+      assert.equal(unitHtml.style.parsed, 3);
+      assert.deepEqual(unitHtml.style.leaked, [], "style content must not reach the parser (browsers log a CSP error for it)");
       assert.deepEqual(unitHtml.turned, [], "real HTML must still become text");
       assert.equal(unitHtml.tags, "p,table");
       assert.equal(unitHtml.wordTags, "", "a tag name written as a word (no closing tag) is not a tag, so no format warning");
