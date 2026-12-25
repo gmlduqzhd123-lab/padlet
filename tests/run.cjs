@@ -104,9 +104,11 @@ const server = http.createServer((req, res) => {
     res.end(e ? "missing" : b);
   });
 });
+// 실패했을 때도 닫을 수 있게 바깥에 둔다(아래 catch 참고).
+let browser;
 (async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  const browser = await chromium.launch(launchOptions);
+  browser = await chromium.launch(launchOptions);
   const page = await browser.newPage({ acceptDownloads: true });
   page.setDefaultTimeout(Number(process.env.PADLET_TEST_TIMEOUT || 60000));
   // 실제 자료 리셋은 확인 창을 거친다. 시험에서는 수락한다.
@@ -537,8 +539,10 @@ const server = http.createServer((req, res) => {
   );
   await browser.close();
   server.close();
-})().catch((err) => {
+})().catch(async (err) => {
   console.error(err);
   server.close();
   process.exitCode = 1;
+  // 브라우저를 닫지 않으면 프로세스가 끝나지 않아, 실패가 CI에서 '시간 초과'로만 보인다.
+  if (browser) await browser.close().catch(() => {});
 });

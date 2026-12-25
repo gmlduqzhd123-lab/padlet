@@ -15,9 +15,9 @@ import {
   findPrivacyCandidates,
   maskCandidates,
   buildBundle,
-} from "./rewrite-prep.js?v=2026.12.18-9";
-import { makeZip, createWorkFolder, writeFile } from "./export.js?v=2026.12.18-9";
-import { safeName, friendly } from "./security.js?v=2026.12.18-9";
+} from "./rewrite-prep.js?v=2026.12.24";
+import { makeZip, createWorkFolder, writeFile } from "./export.js?v=2026.12.24";
+import { safeName, friendly } from "./security.js?v=2026.12.24";
 
 const SAVE_FAIL =
   "저장하지 못했습니다. 검토 내용은 그대로이니 다시 시도해 주세요.";
@@ -300,12 +300,14 @@ async function saveToFolder() {
       records.push(await writeFile(created.root, path, bytes));
     const saved = records.filter((r) => r.status === "saved").length;
     const failed = records.filter((r) => r.status === "failed");
-    $("rewriteStatus").textContent =
-      `‘${parent.name}/${created.name}’ 폴더에 파일 ${saved}개를 저장했습니다 (검토 완료한 글 ${bundle.count}개).` +
-      (failed.length
-        ? ` 쓰기 실패 ${failed.length}개: ${failed.map((r) => r.path).join(", ")} · 권한과 디스크 여유를 확인한 뒤 다시 저장하세요.`
-        : "") +
-      " 원본 첨부·작성자·원문 링크·이름 목록은 넣지 않았습니다.";
+    // 스트림을 닫은 파일만 저장으로 센다. 하나도 못 썼으면 ‘저장했습니다’라고 하지 않는다.
+    const where = `‘${parent.name}/${created.name}’`;
+    const retry = " 권한과 디스크 여유를 확인한 뒤 다시 저장하세요.";
+    $("rewriteStatus").textContent = !failed.length
+      ? `${where} 폴더에 파일 ${saved}개를 저장했습니다 (검토 완료한 글 ${bundle.count}개). 원본 첨부·작성자·원문 링크·이름 목록은 넣지 않았습니다.`
+      : saved
+        ? `⚠️ ${where} 폴더에 파일 ${saved}개를 저장했지만 ${failed.length}개는 저장하지 못했습니다(쓰기 실패: ${failed.map((r) => r.path).join(", ")}). 묶음이 온전하지 않습니다.${retry} 검토 내용은 그대로 있습니다.`
+        : `⚠️ ${where} 폴더는 만들었지만 파일을 하나도 저장하지 못했습니다(${failed.length}개 모두 쓰기 실패).${retry} 검토 내용은 그대로 있습니다.`;
   } catch (error) {
     $("rewriteStatus").textContent =
       error.name === "AbortError"

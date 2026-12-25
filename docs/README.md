@@ -23,3 +23,4 @@
 | `T02_REPORT.md`, `T02_FIX_REPORT.md`, `T02_*_RESULTS.json`, `CONNECTION_UX_REPORT.md` | T-02 공식 API 수집 구현·수정 기록(2026-10). 이 기능은 2026-12-16에 코드째 삭제되어 현재 앱에 없다 |
 | `DEPLOYMENT_REPORT.md`, `DESIGN_A_REPORT.md`, `DESIGN_A_DEPLOYMENT_REPORT.md` | 2026-10 배포·디자인 기록. 이후 2화면 개편으로 화면이 달라졌다 |
 | `TEST_REPORT.md`, `TEST_RESULTS.json` | 2화면 개편 이전 화면 기준의 시험 기록 |
+| `PRD_REMOVED_SECTIONS_2026-12-24.md` | 2026-12-24에 루트 `PRD.md`에서 뺀 절을 글자 그대로 옮긴 것. 삭제한 링크/API 수집 요구(FR-01~FR-05, AC-04·AC-05·AC-19 등)와 2026-10의 화면 설계·출력 구조·데이터 모델·개발 계획이 들어 있다. `PRD.md`의 ‘docs/archive 참조’가 가리키는 문서다 |

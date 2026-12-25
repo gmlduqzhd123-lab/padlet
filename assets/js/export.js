@@ -1,15 +1,35 @@
-import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.18-9";
-import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.18-9";
+import { utf8, safeName, csv, escapeHtml, sizeLabel } from "./security.js?v=2026.12.24";
+import { LIMITS, APP_VERSION } from "./config.js?v=2026.12.24";
 // Reused bytes are written once; the first selected referencing post owns the path.
+// 경로를 만들 때 쓰는 색인(첨부 → 첫 참조, 선택한 글 → 순서, 섹션)을 한 번만 만들어 둔다.
+// 첨부가 수천 개일 때 참조마다 목록 전체를 다시 훑지 않게 하려는 것이며, 만들어지는 경로는 같다.
+function attachmentPaths(p, refs) {
+  const refByAsset = new Map();
+  for (const a of refs)
+    if (!refByAsset.has(a.assetId)) refByAsset.set(a.assetId, a);
+  const order = new Map();
+  p.posts.forEach((x, i) => {
+    if (x.selected && !order.has(x.id)) order.set(x.id, i);
+  });
+  const sections = new Map();
+  for (const s of p.sections) if (!sections.has(s.id)) sections.set(s.id, s);
+  return (asset) => {
+    const name = asset.id + "_" + safeName(asset.path.split("/").at(-1));
+    const ref = refByAsset.get(asset.id);
+    if (!ref) return "99_미연결파일/" + name;
+    // 이 첨부를 가리키는 선택한 글 가운데 원본 순서로 가장 앞선 글.
+    let first = Infinity;
+    for (const id of ref.postIds) {
+      const i = order.get(id);
+      if (i !== undefined && i < first) first = i;
+    }
+    const post = p.posts[first];
+    const section = sections.get(post.sectionId);
+    return `03_첨부자료/${section.id}_${safeName(section.name)}/${post.id}_${safeName(post.titleOriginal)}/${name}`;
+  };
+}
 export function attachmentPath(p, asset, refs) {
-  const ref = refs.find((a) => a.assetId === asset.id);
-  if (!ref)
-    return (
-      "99_미연결파일/" + asset.id + "_" + safeName(asset.path.split("/").at(-1))
-    );
-  const post = p.posts.find((x) => x.selected && ref.postIds.includes(x.id));
-  const section = p.sections.find((x) => x.id === post.sectionId);
-  return `03_첨부자료/${section.id}_${safeName(section.name)}/${post.id}_${safeName(post.titleOriginal)}/${asset.id}_${safeName(asset.path.split("/").at(-1))}`;
+  return attachmentPaths(p, refs)(asset);
 }
 export function summary(p, assets, records = []) {
   const posts = p.posts.filter((x) => x.selected),
@@ -74,8 +94,13 @@ export function documents(p, assets, options = {}) {
     : posts;
   const edited = posts.filter((x) => x.organizedEdited).length;
   const add = (path, s) => files.set(path, typeof s === "string" ? utf8(s) : s);
-  const section = (x) =>
-    p.sections.find((s) => s.id === x.sectionId)?.name || "섹션 없음";
+  const sectionById = new Map();
+  for (const s of p.sections)
+    if (!sectionById.has(s.id)) sectionById.set(s.id, s);
+  const section = (x) => sectionById.get(x.sectionId)?.name || "섹션 없음";
+  const assetById = new Map();
+  for (const f of assets) if (!assetById.has(f.id)) assetById.set(f.id, f);
+  const pathOf = attachmentPaths(p, refs);
   const meta = (x) =>
     `[${x.id}] ${x.titleOriginal || "[제목 없음]"}\n섹션: ${section(x)}\n${options.author !== false ? "작성자: " + (x.authorOriginal || "원본에 정보 없음") + "\n" : ""}${options.date !== false ? "작성일: " + (x.createdAtOriginal || "원본에 정보 없음") + "\n" : ""}출처: ${x.sourceUrl || "원본에 정보 없음"}\n원문 위치: ${x.provenance.sourceFile} / ${x.provenance.sheet} / 행 ${x.provenance.row}\n${x.organizedEdited ? "정리본: 사용자가 직접 고침 (원문은 01_원문 참조)\n" : ""}`;
   const body = (x) =>
@@ -186,13 +211,7 @@ export function documents(p, assets, options = {}) {
         a.match.evidence,
         a.status,
         a.bytesReceived,
-        a.assetId
-          ? attachmentPath(
-              p,
-              assets.find((f) => f.id === a.assetId),
-              refs,
-            )
-          : "",
+        a.assetId ? pathOf(assetById.get(a.assetId)) : "",
       ]),
     ]),
   );
@@ -231,7 +250,7 @@ export function documents(p, assets, options = {}) {
   );
   const everLinked = new Set(p.attachments.map((a) => a.assetId));
   for (const f of assets) {
-    if (used.has(f.id)) add(attachmentPath(p, f, refs), f.bytes);
+    if (used.has(f.id)) add(pathOf(f), f.bytes);
     else if (!everLinked.has(f.id))
       add(
         "99_미연결파일/" + f.id + "_" + safeName(f.path.split("/").at(-1)),
@@ -244,6 +263,16 @@ export function documents(p, assets, options = {}) {
       "이며 전체 보드 수집은 미확인입니다. 원문/정리본/첨부/미확보 목록을 구분합니다. ZIP packed는 ZIP 포함 확인이며 디스크 저장 확인이 아닙니다. HTML·SVG·스크립트·실행파일 첨부는 보관만 하며 앱에서 실행하지 않았습니다." +
       (aliases
         ? "\n작성자 가리기: 모든 문서와 목록의 작성자 칸을 ‘작성자N’으로 바꿔 저장했습니다. 제목·본문·댓글·첨부 파일 안에 적힌 이름은 바꾸지 않았으니 공유 전에 직접 확인하세요. 이름 대응표는 저장하지 않았습니다."
+        : "") +
+      // ‘작성자’ 표시를 끈 것은 글모음 문서에만 해당한다. 목록과 원문 데이터에는 원문 추적을 위해 작성자 칸이 남는다는 것을 알린다.
+      (options.author === false
+        ? "\n작성자 표시 끔: 02_줄글정리의 글모음 문서에는 작성자 줄을 넣지 않았고 작성자별 글모음도 만들지 않았습니다." +
+          (posts.some((x) => x.authorOriginal)
+            ? " 원문 추적에 쓰는 00_안내와목록/게시물목록.csv와 01_원문/원문데이터.json에는 작성자 칸이 " +
+              (aliases
+                ? "‘작성자N’으로 들어 있습니다."
+                : "원래 이름 그대로 들어 있습니다. 파일에서 이름을 빼려면 앱의 ‘작성자 이름 가리기’를 켜고 다시 저장하세요.")
+            : "")
         : "") +
       (p.boards?.length > 1
         ? `\n여러 보드 합침: 보드 ${p.boards.length}개(${p.boards.map((b) => b.title).join(", ")})를 올린 순서대로 이은 자료입니다. 섹션 이름 앞의 ‘보드 이름 ›’이 어느 보드의 글인지 알려 주고, 글마다 ‘원문 위치’에 원래 파일 이름과 줄 번호가 있습니다.`
@@ -260,9 +289,11 @@ export function documents(p, assets, options = {}) {
   );
   return files;
 }
+const RESULT_FILE = "00_안내와목록/수집결과.json";
+const MANIFEST_FILE = "00_안내와목록/manifest.json";
 export function finalize(p, assets, files, records, mode, extra = {}) {
   files.set(
-    "00_안내와목록/수집결과.json",
+    RESULT_FILE,
     utf8(
       JSON.stringify(
         {
@@ -278,24 +309,25 @@ export function finalize(p, assets, files, records, mode, extra = {}) {
       ),
     ),
   );
-  files.set(
-    "00_안내와목록/manifest.json",
-    utf8(
-      JSON.stringify(
-        {
-          schemaVersion: "1.0",
-          appVersion: APP_VERSION,
-          projectId: p.projectId,
-          mode,
-          scope: p.coverage.basis,
-          diskConfirmed:
-            mode === "folder" && records.every((r) => r.status === "saved"),
-          ...extra,
-          records,
-        },
-        null,
-        2,
-      ),
+  files.set(MANIFEST_FILE, manifestBytes(p, records, mode, extra));
+}
+// manifest.json의 내용. diskConfirmed는 records에 적힌 파일이 모두 저장 확인됐을 때만 true다.
+function manifestBytes(p, records, mode, extra = {}) {
+  return utf8(
+    JSON.stringify(
+      {
+        schemaVersion: "1.0",
+        appVersion: APP_VERSION,
+        projectId: p.projectId,
+        mode,
+        scope: p.coverage.basis,
+        diskConfirmed:
+          mode === "folder" && records.every((r) => r.status === "saved"),
+        ...extra,
+        records,
+      },
+      null,
+      2,
     ),
   );
 }
@@ -399,10 +431,7 @@ export function makePartZip(files, group) {
   for (const path of group.paths) part.set(path, files.get(path));
   part.set(SPLIT_GUIDE, files.get(SPLIT_GUIDE));
   if (group.part === 1)
-    for (const path of [
-      "00_안내와목록/수집결과.json",
-      "00_안내와목록/manifest.json",
-    ])
+    for (const path of [RESULT_FILE, MANIFEST_FILE])
       part.set(path, files.get(path));
   return zipStore(part);
 }
@@ -507,44 +536,70 @@ export async function createWorkFolder(parent, name) {
     "같은 이름의 폴더가 이미 여러 개 있어 새 폴더를 만들지 못했습니다. ‘저장 파일 이름’을 바꿔 다시 저장해 주세요.",
   );
 }
+// 폴더 저장에서 쓰지 못한 파일의 목록을 덧붙이는 파일.
+const FAILURE_LIST = "00_안내와목록/미확보자료.csv";
+// 돌려주는 값: { name, records, saved, failed, listed }
+//   records  경로마다 한 줄(같은 경로를 두 번 적지 않는다). manifest.json에도 이 목록이 들어간다.
+//   saved    스트림을 닫은 것까지 확인한 서로 다른 파일의 수
+//   failed   쓰지 못한 파일의 경로들
+//   listed   그 가운데 폴더 안 미확보자료.csv에 적어 둔 수(목록 파일을 쓰지 못했으면 0)
 export async function writeFolder(parent, name, files, p, assets) {
   const created = await createWorkFolder(parent, name);
   const root = created.root;
   name = created.name;
   const records = [];
   for (const [path, b] of files) records.push(await writeFile(root, path, b));
-  const failed = records.filter((r) => r.status === "failed");
-  if (failed.length) {
-    const missing = files.get("00_안내와목록/미확보자료.csv");
+  const failedFirst = records.filter((r) => r.status === "failed");
+  let listed = 0;
+  if (failedFirst.length) {
+    // 목록 파일 자신은 아래에서 다시 쓰므로 목록에 넣지 않는다.
+    const rows = failedFirst.filter((r) => r.path !== FAILURE_LIST);
+    const missing = files.get(FAILURE_LIST);
     files.set(
-      "00_안내와목록/미확보자료.csv",
+      FAILURE_LIST,
       utf8(
-        new TextDecoder().decode(missing) +
-          "\r\n" +
-          csv(
-            failed.map((r) => [
-              "쓰기 실패",
-              "",
-              "",
-              r.path,
-              "권한/디스크 여유 확인 후 새 작업으로 재저장",
-            ]),
-          ).replace(/^\uFEFF/, ""),
+        // BOM을 지우지 않고 읽는다. 지우면 다시 쓴 목록의 한글이 엑셀에서 깨져 보인다.
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(missing) +
+          (rows.length
+            ? "\r\n" +
+              csv(
+                rows.map((r) => [
+                  "",
+                  "",
+                  r.path,
+                  "쓰기 실패",
+                  "선택한 폴더에 이 파일을 쓰지 못했습니다",
+                  "권한/디스크 여유 확인 후 새 작업으로 재저장",
+                ]),
+              ).replace(/^\uFEFF/, "")
+            : ""),
       ),
     );
-    records.push(
-      await writeFile(
-        root,
-        "00_안내와목록/미확보자료.csv",
-        files.get("00_안내와목록/미확보자료.csv"),
-      ),
-    );
+    // 다시 쓴 결과로 앞의 기록을 바꾼다. 한 번 더 넣으면 같은 파일이 두 번 세어진다.
+    const again = await writeFile(root, FAILURE_LIST, files.get(FAILURE_LIST));
+    const at = records.findIndex((r) => r.path === FAILURE_LIST);
+    if (at < 0) records.push(again);
+    else records[at] = again;
+    if (again.status === "saved") listed = rows.length;
   }
   finalize(p, assets, files, records, "folder");
-  for (const path of [
-    "00_안내와목록/수집결과.json",
-    "00_안내와목록/manifest.json",
-  ])
-    records.push(await writeFile(root, path, files.get(path)));
-  return { name, records };
+  // 수집결과.json을 먼저 쓰고 그 결과까지 넣어 manifest를 다시 만든다. 그러지 않으면 수집결과.json만
+  // 쓰지 못했을 때 폴더에 남는 manifest가 ‘모두 저장 확인’(diskConfirmed: true)이라고 적힌다.
+  // manifest.json 자신의 쓰기 결과는 그 안에 적을 수 없으므로 그 사실을 파일에 밝혀 둔다.
+  records.push(await writeFile(root, RESULT_FILE, files.get(RESULT_FILE)));
+  files.set(
+    MANIFEST_FILE,
+    manifestBytes(p, records, "folder", {
+      recordsNote:
+        "이 파일(manifest.json) 자신의 쓰기 결과는 여기에 적을 수 없어 records에 없습니다. diskConfirmed는 records에 적힌 파일만을 말합니다.",
+    }),
+  );
+  records.push(await writeFile(root, MANIFEST_FILE, files.get(MANIFEST_FILE)));
+  return {
+    name,
+    records,
+    saved: records.filter((r) => r.status === "saved").length,
+    failed: records.filter((r) => r.status === "failed").map((r) => r.path),
+    listed,
+  };
 }

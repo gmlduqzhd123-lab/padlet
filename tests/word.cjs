@@ -4,7 +4,9 @@
 // print document made from the same screen, that display options and name masking are followed, how pictures
 // are redrawn (orientation, size cap, file information dropped, unreadable files left out and reported),
 // that the files hold no links, fields, macros or outside references, the size limit,
-// and that nothing is stored or sent. Fictional names and posts only.
+// and that nothing is stored or sent. Added 2026-12-24: the portfolio file opens each linked picture once
+// (not once to check and again to embed), shows the picture progress from the start, and print reuses them.
+// Fictional names and posts only.
 // Local temporary HTTP origin and headless Chromium; touch is emulated.
 // The files are NOT opened in Microsoft Word here. Set PADLET_WORD_OUT=<folder> to keep the downloaded files
 // for checking with other tools.
@@ -672,14 +674,33 @@ function assertInert(doc, label) {
     await page.fill("#folioTitle", "묶음제목전용문장");
     await openSaveOptions(page);
     await page.locator("#showComments").check();
+    // 그림을 여는 횟수와 상태 줄에 적힌 글을 센다.
+    await page.evaluate(() => {
+      window.__opened = 0;
+      const open = window.createImageBitmap;
+      window.createImageBitmap = function (...args) {
+        window.__opened++;
+        return open.apply(this, args);
+      };
+      window.__said = [];
+      const status = document.getElementById("folioStatus");
+      new MutationObserver(() => window.__said.push(status.textContent)).observe(status, { childList: true, characterData: true, subtree: true });
+    });
     got = await grab("#folioDocx");
     doc = got.doc;
     assert.equal(got.name, "가상 2학기_학생별포트폴리오.docx");
+    // 이름이 그림인 파일 3개(그림 2장과 열 수 없는 파일 1개)를 한 번씩만 연다. 그림인지 확인하느라 한 번, 넣느라 또 한 번 열지 않는다.
+    assert.equal(await page.evaluate(() => window.__opened), 3, "each linked picture is opened once");
+    // 그림을 여는 동안 기다리는 까닭을 처음부터 보여 준다.
+    const folioSaid = await page.evaluate(() => window.__said.splice(0));
+    assert.deepEqual(folioSaid.slice(0, 2), ["워드 문서를 만드는 중입니다…", "워드 문서를 만드는 중입니다… (그림 0/3)"], folioSaid.join(" | "));
+    assert.equal(folioSaid.filter((t) => t.startsWith("✅")).length, 1);
     assertInert(doc, "folio");
     await wellFormed(doc, "folio");
     await print("#folioPrint");
     printed = await printedFlat(true);
     await afterPrint();
+    assert.equal(await page.evaluate(() => window.__opened), 3, "the print document reuses the pictures prepared for Word");
     // 워드 문서의 댓글에는 ‘댓글’ 머리말을 붙인다(인쇄에서는 점선으로 구분한다).
     same(doc, printed.map(([s, t]) => (s === "Comment" ? [s, "댓글\n" + t] : [s, t])), "folio");
     const students = doc.paras.filter((p) => p.style === "Heading1").map((p) => p.text);
@@ -711,6 +732,7 @@ function assertInert(doc, label) {
     assert(!/김하늘|김 하늘|이바다|evil/.test(doc.main), "masked portfolio");
     assert(doc.paras.filter((p) => p.style === "Heading1").every((p) => !/박산|하늘|바다/.test(p.text)), "masked student headings");
     assert(!doc.main.includes("묶음제목전용문장"));
+    assert.equal(await page.evaluate(() => window.__opened), 3, "later files reuse the pictures prepared before");
     await page.locator("#anonymizeAuthors").uncheck();
     pass(`학생별 포트폴리오: ${students.length} students each start a new page, same paragraphs as the print portfolio, pictures inside and other files by name only, masking followed, no page numbers`);
 

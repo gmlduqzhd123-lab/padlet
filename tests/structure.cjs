@@ -2,12 +2,15 @@
 // What is checked: the eight area stylesheets load in the documented order, every script under assets/js
 // is actually loaded by something, the recorded hashes of the bundled libraries and fonts match the files,
 // the two bundled font weights cover every weight the styles ask for, and the split screen modules start
-// without errors and still drive a full import → detail → ZIP flow.
+// without errors and still drive a full import → detail → ZIP flow. Also: every relative link in the tracked
+// Markdown files points at a file that exists, every test file is in the CI list, and the two "browse" buttons
+// on the first screen really open the file picker (the other suites set the hidden inputs directly).
 // Fictional data only. Local temporary HTTP origin and headless Chromium. NOT a real device.
 const fs = require("fs"),
   path = require("path"),
   http = require("http"),
   crypto = require("crypto"),
+  childProcess = require("child_process"),
   assert = require("assert");
 const { chromium, launchOptions, asciiCopy } = require("./helpers.cjs");
 const root = path.resolve(__dirname, "..");
@@ -95,7 +98,85 @@ const server = http.createServer((req, res) => {
     for (const w of new Set([400, ...used])) assert(faces.some((f) => f.weight === w), "no @font-face for weight " + w);
     pass(`two bundled font files cover every weight the styles use (${[...used].sort().join(", ")})`);
 
-    // 5) 브라우저에서: 스타일이 같은 순서로 적용되고, 나눈 모듈이 오류 없이 시작해 끝까지 동작한다.
+    // 5) 문서 링크: 저장소가 관리하는 .md 파일의 상대 링크가 모두 실제 파일을 가리킨다.
+    //    (GitHub에서 눌렀을 때 404가 나는 링크를 잡는다. 바깥 주소와 #제목 이동은 보지 않는다.)
+    //    git 없이 풀어 놓은 사본(예: git archive)에서는 폴더를 직접 훑는다(숨은 폴더·node_modules·시험 산출물 제외).
+    const walkMd = (dir) =>
+      fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+        const name = path.posix.join(dir, entry.name);
+        if (entry.isDirectory())
+          return entry.name.startsWith(".") || ["node_modules", "test-results"].includes(entry.name) ? [] : walkMd(name);
+        return name.endsWith(".md") ? [name] : [];
+      });
+    const tracked = childProcess.spawnSync("git", ["ls-files", "-z", "--", "*.md"], { cwd: root, encoding: "utf8" });
+    const mdFiles = tracked.status === 0 && tracked.stdout ? tracked.stdout.split("\0").filter(Boolean) : walkMd("");
+    assert(mdFiles.includes("README.md") && mdFiles.length >= 10, "tracked .md files: " + mdFiles.length);
+    const broken = [];
+    let linkCount = 0;
+    for (const file of mdFiles) {
+      // 코드 블록과 `코드` 안의 글자는 링크가 아니다. 줄 번호가 어긋나지 않게 줄 수는 그대로 둔다.
+      const text = read(file)
+        .replace(/^(```|~~~)[\s\S]*?^\1.*$/gm, (block) => block.replace(/[^\n]/g, ""))
+        .replace(/`[^`\n]*`/g, "");
+      text.split("\n").forEach((line, index) => {
+        const targets = [...line.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map((m) => m[1]);
+        const definition = /^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?/.exec(line);
+        if (definition) targets.push(definition[1]);
+        for (const target of targets) {
+          if (/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(target)) continue;
+          let name;
+          try {
+            name = decodeURIComponent(target.split("#")[0].split("?")[0]);
+          } catch {
+            name = null;
+          }
+          linkCount++;
+          const resolved = name === null ? null : name.startsWith("/") ? path.join(root, name) : path.resolve(root, path.dirname(file), name);
+          if (!resolved || !(resolved === root || resolved.startsWith(root + path.sep)) || !fs.existsSync(resolved))
+            broken.push(`${file}:${index + 1} → ${target}`);
+        }
+      });
+    }
+    assert.deepEqual(broken, [], "broken relative links in Markdown files:\n  " + broken.join("\n  "));
+    assert(linkCount >= 30, "relative links found: " + linkCount);
+    pass(
+      `all ${linkCount} relative links in the ${mdFiles.length} ${tracked.status === 0 ? "tracked" : "found (no git here)"} Markdown files point at existing files`,
+    );
+
+    // 6) CI 목록: tests/ 아래 시험 파일이 모두 워크플로의 반복문에 들어 있다(새 시험을 넣고 목록에 빠뜨리면 여기서 걸린다).
+    //    helpers.cjs는 도우미이고 pages.cjs는 공개 주소를 대상으로 해 배포 뒤에 따로 돌린다.
+    const workflow = read(".github/workflows/tests.yml");
+    const loop = /for t in ([\w -]+); do\s+echo "::group::\$t"\s+node tests\/\$t\.cjs/.exec(workflow);
+    assert(loop, "tests.yml runs the suites in a `for t in …` loop");
+    const inCi = loop[1].trim().split(/\s+/);
+    const suites = fs
+      .readdirSync(path.join(root, "tests"))
+      .filter((f) => f.endsWith(".cjs") && !["helpers.cjs", "pages.cjs"].includes(f))
+      .map((f) => f.slice(0, -4));
+    const notInCi = suites.filter((name) => !inCi.includes(name));
+    const noSuchFile = inCi.filter((name) => !suites.includes(name));
+    assert.deepEqual(
+      { notInCi, noSuchFile },
+      { notInCi: [], noSuchFile: [] },
+      `tests/*.cjs and the CI list in tests.yml differ (not in CI: ${notInCi.join(", ") || "-"} / no such file: ${noSuchFile.join(", ") || "-"})`,
+    );
+    assert.equal(new Set(inCi).size, inCi.length, "a suite is listed twice in CI");
+    // 브라우저 없이 도는 계산 시험은 Playwright를 내려받기 전에 먼저 돈다.
+    const unitTests = fs.readdirSync(path.join(root, "tests/unit")).filter((f) => f.endsWith(".test.mjs"));
+    assert(unitTests.length > 0, "tests/unit has no *.test.mjs");
+    const unitStep = workflow.indexOf("node --test tests/unit/*.test.mjs");
+    assert(unitStep > 0 && unitStep < workflow.indexOf("playwright@"), "unit tests run in CI before Playwright is installed");
+    // 버전 검사는 시험과 다른 작업에서 돈다(버전을 올리기 전에도 단위·브라우저 시험의 결과가 보이게).
+    // 풀 리퀘스트에서는 합친 커밋의 첫째 부모와 견주므로 커밋을 두 겹 받는다. (스크립트 자체는 tests/unit/tools.test.mjs가 돌려 본다.)
+    const jobAt = (name) => workflow.indexOf(`\n  ${name}:\n`);
+    const versionJob = workflow.slice(jobAt("version"), jobAt("browser-tests"));
+    assert(jobAt("version") > 0 && jobAt("version") < jobAt("browser-tests"), "tests.yml has a separate `version` job before `browser-tests`");
+    assert(versionJob.includes("tools/set-version.cjs --check") && versionJob.includes("tools/check-version-bump.cjs HEAD^1") && /fetch-depth: 2\b/.test(versionJob), "the version job checks out two commits and compares a pull request with HEAD^1");
+    assert(!workflow.slice(jobAt("browser-tests")).includes("check-version-bump"), "the test jobs do not depend on the version check");
+    assert(/node tests\/\$t\.cjs \|\| failed=/.test(workflow), "the suite loop keeps going after a failed suite and reports it at the end");
+    pass(`CI runs all ${suites.length} browser suites under tests/ and the ${unitTests.length} unit test files (before Playwright is installed); the version check is a separate job`);
+
+    // 7) 브라우저에서: 스타일이 같은 순서로 적용되고, 나눈 모듈이 오류 없이 시작해 끝까지 동작한다.
     const site = `http://127.0.0.1:${server.address().port}/repo/`;
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
     const page = await context.newPage();
@@ -132,8 +213,21 @@ const server = http.createServer((req, res) => {
     assert.deepEqual(fontRequests, fontFiles.sort());
     pass("regular, bold and heaviest text all render from the two bundled font files (no third download)");
 
+    // 첫 화면의 ‘찾아보기’ 버튼 두 개는 사람이 실제로 누르는 길이다. 눌렀을 때 파일 고르는 창이 열리고,
+    // 그 창이 맞는 입력 칸(게시물 파일 / 첨부)에 이어져 있는지 본다. 다른 시험은 숨은 입력 칸에 바로 넣는다.
+    const chooserFor = async (button) => {
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 10000 }), page.click(button)]);
+      return { chooser, input: await chooser.element().evaluate((el) => el.id), multiple: chooser.isMultiple() };
+    };
+    const attachmentPicker = await chooserFor("#triggerAttachments");
+    assert.deepEqual([attachmentPicker.input, attachmentPicker.multiple], ["attachments", true]);
+    const dataPicker = await chooserFor("#triggerDataFile");
+    assert.deepEqual([dataPicker.input, dataPicker.multiple], ["dataFile", true]);
+    pass("both browse buttons on the first screen open a file picker bound to the right input (#attachments, #dataFile)");
+
     // 가져오기(ui-import) → 목록(ui-list) → 상세(ui-detail) → 모아보기(ui-docs) → ZIP(ui-save) → 처음으로(ui-project)
-    await page.setInputFiles("#dataFile", fixture("가상100.csv"));
+    // 첫 가져오기는 버튼으로 연 창에서 파일을 고른다(버튼 → 입력 칸 → 자동 정리까지 한 번에 확인).
+    await dataPicker.chooser.setFiles(fixture("가상100.csv"));
     await page.waitForFunction(() => document.querySelectorAll("#posts .post").length > 0);
     const count = await page.locator("#posts .post").count();
     await page.locator("#posts .post").first().click();

@@ -1,8 +1,8 @@
 // 학생별 포트폴리오: 체크한 글을 학생별로 모아 학생마다 한 묶음(인쇄 쪽·개별 파일)으로 만든다.
 // 화면(DOM)에 의존하지 않는 계산만 둔다. 게시물 자료는 읽기만 하고 고치지 않는다.
 // 없는 정보(작성자·작성일·섹션)는 지어내지 않고 그 줄을 뺀다. 누가 썼는지 모르는 글은 따로 한 묶음으로 둔다.
-import { csv, escapeHtml, safeName, utf8, validPath } from "./security.js?v=2026.12.18-9";
-import { nameKey } from "./roster.js?v=2026.12.18-9";
+import { csv, escapeHtml, safeName, utf8, validPath } from "./security.js?v=2026.12.24";
+import { nameKey } from "./roster.js?v=2026.12.24";
 
 export const FOLIO_LIMITS = { title: 60 };
 export const FOLIO_BASES = ["author", "roster"];
@@ -172,6 +172,8 @@ const PAGE_STYLE =
 // 학생 한 명의 글모음을 혼자서 열리는 HTML 파일로 만든다.
 // 글은 모두 글자로만 넣고(태그로 해석되지 않게), 그림은 파일 안에 담는다. 스크립트·링크·원격 자료는 넣지 않는다.
 //   dataOf(assetId) → { mime, bytes } 또는 null(그릴 수 없으면 그림을 빼고 이름만 적는다)
+//   화면 쪽(ui-folio)은 올린 원본이 아니라 워드에 넣는 것과 같은 ‘다시 그린 그림’을 건넨다. 원본을 그대로 담으면
+//   파일이 원본의 3분의 4배로 커지고, 사진 파일 속 촬영 정보(위치·기기)까지 받는 사람에게 건너가기 때문이다.
 export function folioHtml(title, student, dataOf = () => null) {
   const out = [
     '<!doctype html><html lang="ko"><head><meta charset="utf-8">',
@@ -238,20 +240,77 @@ export function folioTable(model) {
   ];
 }
 
-// 묶음을 만들기 전에 크기를 어림한다. 그림은 HTML 안에 담기면서 3분의 1쯤 커진다.
-export function folioWeight(model, sizeOf, withFiles) {
-  let size = 0;
-  for (const s of model.students)
+// 묶음을 만들기 전에 크기를 어림한다. 실제로 쓰일 것만 센다.
+//   · 그림: 글모음 HTML에는 다시 그린 그림이 글자(base64)로 담기면서 3분의 4배가 되고, 워드 문서에는 학생마다 한 번씩 그대로 담긴다.
+//   · 원본 첨부: withFiles일 때만, 학생 폴더마다 한 번씩(folioPackage와 같은 규칙).
+//   pictureSize(assetId) → 다시 그린 그림의 바이트 수(아직 모르면 0)   fileSize(assetId) → 올린 원본의 바이트 수
+// 돌려주는 값: { total, pictures(그림 몫), originals(원본 첨부 몫) }
+export function folioWeight(model, { pictureSize = () => 0, fileSize = () => 0, withFiles = true, withWord = true } = {}) {
+  let pictures = 0,
+    originals = 0,
+    text = 0;
+  for (const s of model.students) {
+    const inWord = new Set(),
+      copied = new Set();
     for (const piece of s.pieces) {
-      for (const pic of piece.images) size += Math.ceil((sizeOf(pic.assetId) * 4) / 3);
-      if (withFiles) for (const f of piece.files) size += sizeOf(f.assetId);
-      size += piece.body.length * 6;
+      for (const pic of piece.images) {
+        const size = pictureSize(pic.assetId) || 0;
+        pictures += Math.ceil(size / 3) * 4;
+        if (withWord && !inWord.has(pic.assetId)) {
+          inWord.add(pic.assetId);
+          pictures += size;
+        }
+      }
+      if (withFiles)
+        for (const f of piece.files)
+          if (!copied.has(f.assetId)) {
+            copied.add(f.assetId);
+            originals += fileSize(f.assetId) || 0;
+          }
+      // 글자는 HTML과 TXT에 한 번씩 들어간다(한글 한 글자는 3바이트).
+      text += (piece.body.length + (piece.comments || "").length) * 6;
     }
-  return size;
+  }
+  return { total: pictures + originals + text, pictures, originals };
+}
+
+// 그림을 다 다시 그려 보기 전에 한도를 넘을지 미리 가릴 때 쓰는 값.
+// 다시 그린 크기는 그려 봐야 알 수 있어서, 사진이 아주 많은 묶음은 그대로 두면 거절까지 한참(150장에 10초쯤) 걸린다.
+//   from    섞은 순서로 그림을 이만큼 다시 그려 본 뒤부터 남은 그림의 크기를 어림한다.
+//   margin  어림이 한도의 이 배수를 넘을 때만 미리 멈춘다. 될 묶음을 잘못 거절하는 것이 몇 초 늦게 거절하는 것보다
+//           나쁘므로 여유를 둔다(그 사이의 묶음은 실제로 넘는 순간에 멈춘다).
+export const FOLIO_GUESS = { from: 10, margin: 1.1 };
+
+// 0…n-1을 섞은 순서. 같은 n에는 늘 같은 순서가 나온다(정해 둔 수로 섞는다. 화면을 다시 그려도 순서가 바뀌지 않게).
+// 그림을 앞에서부터 차례로 열면 먼저 본 그림이 앞 번호 학생 몇 명의 것뿐이라, 그것으로 남은 그림을 어림하면 크게 빗나갈 수 있다
+// (앞 학생은 바깥에서 찍은 사진, 나머지는 학습지 사진인 반처럼). 섞어서 열면 앞의 몇 장이 전체를 고루 뽑은 표본이 된다.
+export function sampleOrder(n) {
+  const order = Array.from({ length: n }, (_, i) => i);
+  let seed = n;
+  for (let i = n - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+    const j = (seed >>> 8) % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+// 아직 다시 그리지 않은 그림 한 장의 크기를 낮춰 잡는다.
+//   sizes  섞은 순서(sampleOrder)로 이미 다시 그려 본 그림들의 바이트 수(열 수 없던 그림은 0)
+// 돌려주는 값: 낮춰 잡은 한 장의 크기. 본 그림이 FOLIO_GUESS.from장보다 적으면 0(아직 모른다).
+// 평균을 그대로 쓰지 않고 표준오차의 세 배를 뺀다. 본 그림들의 크기가 들쭉날쭉할수록(유난히 큰 그림이 섞여 있을 때도)
+// 더 낮게 잡히고, 그림을 더 볼수록 실제 평균에 가까워진다.
+export function pictureFloor(sizes) {
+  const n = sizes.length;
+  if (n < FOLIO_GUESS.from) return 0;
+  const mean = sizes.reduce((sum, x) => sum + x, 0) / n;
+  const spread = Math.sqrt(sizes.reduce((sum, x) => sum + (x - mean) ** 2, 0) / (n - 1));
+  return Math.max(0, Math.floor(mean - (3 * spread) / Math.sqrt(n)));
 }
 
 // 학생별 파일 묶음: 경로 → 바이트.
 //   학생마다 폴더 하나에 글모음 HTML·TXT를 두고, withFiles이면 그 학생 글에 연결된(HTML에 담기지 않은) 원본 파일을 ‘첨부’에 넣는다.
+//   dataOf(assetId) → 글모음 HTML에 담을 그림 { mime, bytes } 또는 null. 다시 그린 그림을 건네야 한다(안내문이 그렇게 적는다).
 //   bytesOf(assetId) → Uint8Array 또는 null
 //   wordOf(student) → 그 학생의 워드 문서(.docx) 바이트 또는 null. 화면 쪽(ui-folio)이 미리 만들어 건넨다.
 export function folioPackage(model, { dataOf = () => null, bytesOf = () => null, wordOf = () => null, withFiles = true } = {}) {
@@ -299,9 +358,15 @@ export function folioPackage(model, { dataOf = () => null, bytesOf = () => null,
         words
           ? "· ‘…_글모음.docx’는 MS 워드에서 바로 고쳐 쓸 수 있는 문서입니다. 다른 프로그램에서는 모양이 다르게 보이거나 열리지 않을 수 있으며, 그 부분은 앱이 확인하지 못했습니다."
           : "",
+        model.images
+          ? `· 글모음(${words ? "HTML·워드" : "HTML"})에 넣은 그림은 앱이 긴 변 1600픽셀 이하로 다시 그린 것입니다. 사진 파일 속 촬영 정보(찍은 위치·기기 등)는 따라오지 않습니다. 움직임이 멈추지 않게 그대로 넣는 작은 GIF만 예외입니다.`
+          : "",
         withFiles
           ? "· ‘첨부’ 폴더에는 그 학생의 글에 연결된 원본 파일 가운데 글모음에 그려 넣지 않은 것이 들어 있습니다. 올린 그대로이며 앱이 내용을 검사하지 않았으니, 모르는 형식의 파일은 열기 전에 확인하세요."
           : "· 원본 첨부 파일은 넣지 않았습니다. 글모음에는 파일 이름만 적혀 있습니다.",
+        withFiles && copied
+          ? "· ‘첨부’ 폴더의 원본 파일에는 파일 속 정보가 그대로 남아 있습니다. 사진이라면 찍은 위치·기기 같은 촬영 정보가 들어 있을 수 있으니, 보내기 전에 확인하세요."
+          : "",
         model.basis === "roster"
           ? "· 학생은 제출 현황의 명단과 이름이 같은 글끼리 모았습니다. 이름이 같다는 것 말고 본인 여부를 확인한 것은 아닙니다."
           : "· 학생은 작성자 칸에 적힌 이름이 같은 글끼리 모았습니다. 표기가 다르면 다른 학생으로 나뉩니다.",

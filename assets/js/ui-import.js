@@ -1,5 +1,5 @@
 // 가져오기: 게시물 파일 읽기, 열 연결, 첨부 추가, 이어하기 파일 되살리기, 끌어다 놓기.
-import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.18-9";
+import { warmWorker, localTask, cancelLocal } from "./worker-client.js?v=2026.12.24";
 import {
   fields,
   suggest,
@@ -8,18 +8,19 @@ import {
   unusedColumns,
   applyWork,
   restoreLinks,
-} from "./local-import.js?v=2026.12.18-9";
-import { summary } from "./export.js?v=2026.12.18-9";
-import { friendly } from "./security.js?v=2026.12.18-9";
-import { LIMITS } from "./config.js?v=2026.12.18-9";
-import { S } from "./ui-state.js?v=2026.12.18-9";
-import { $, text, node } from "./ui-dom.js?v=2026.12.18-9";
-import { installProject, setBusy, placeImportControls } from "./ui-project.js?v=2026.12.18-9";
-import { render } from "./ui-list.js?v=2026.12.18-9";
-import { applyBook } from "./ui-book.js?v=2026.12.18-9";
-import { applyFolio } from "./ui-folio.js?v=2026.12.18-9";
-import { importBoards } from "./ui-boards.js?v=2026.12.18-9";
-import { restoreBoards } from "./boards.js?v=2026.12.18-9";
+  zipNameNote,
+} from "./local-import.js?v=2026.12.24";
+import { summary } from "./export.js?v=2026.12.24";
+import { friendly } from "./security.js?v=2026.12.24";
+import { LIMITS } from "./config.js?v=2026.12.24";
+import { S } from "./ui-state.js?v=2026.12.24";
+import { $, text, node } from "./ui-dom.js?v=2026.12.24";
+import { installProject, setBusy, placeImportControls } from "./ui-project.js?v=2026.12.24";
+import { render } from "./ui-list.js?v=2026.12.24";
+import { applyBook } from "./ui-book.js?v=2026.12.24";
+import { applyFolio } from "./ui-folio.js?v=2026.12.24";
+import { importBoards } from "./ui-boards.js?v=2026.12.24";
+import { restoreBoards } from "./boards.js?v=2026.12.24";
 
 let autoImportTimer = null;
 export function cancelAutoImport() {
@@ -86,7 +87,8 @@ async function addLocalAssets() {
           : "") +
         (left
           ? ` · 아직 미연결 ${left}개 (‘미연결 첨부’ 카드를 눌러 글에서 직접 연결하세요)`
-          : " · 미연결 첨부 없음"),
+          : " · 미연결 첨부 없음") +
+        (zipNameNote(added) ? ` · ${zipNameNote(added)}` : ""),
     );
   } catch (error) {
     text("attachAddStatus", friendly(error, READ_FAIL));
@@ -133,18 +135,23 @@ export function mapping() {
   return map;
 }
 
+// 파일을 고르거나 끌어다 놓았을 때 바로 정리해도 되는지. 본문 열을 찾지 못했으면 열을 고르는 단계에 머문다.
+// 파일 선택과 끌어다 놓기가 같은 조건을 쓴다.
+function readyToAutoImport() {
+  if (S.busy || !S.table || $("importButton").disabled) return false;
+  const bodySelect = $("map-body");
+  return !bodySelect || Number(bodySelect.value) !== -1;
+}
 function scheduleAutoImport() {
   clearTimeout(autoImportTimer);
   autoImportTimer = setTimeout(() => {
     autoImportTimer = null;
-    if (!S.busy && S.table && !$("importButton").disabled) {
-      const bodySelect = $("map-body");
-      if (!bodySelect || Number(bodySelect.value) !== -1) {
-        executeLocalImport();
-      }
-    }
+    if (readyToAutoImport()) executeLocalImport();
   }, 150);
 }
+
+// 마지막으로 읽기에 성공한 인코딩 선택. 다시 읽기에 실패하면 이 값으로 되돌린다.
+let goodEncoding = "auto";
 
 $("dataFile").onchange = async () => {
   if (S.busy) return;
@@ -162,9 +169,12 @@ $("dataFile").onchange = async () => {
   }
   text("dataFileLabel", `선택됨: ${file.name}`);
   setBusy(true);
+  // 읽는 동안에도 멈춘 것처럼 보이지 않게 먼저 알린다(큰 파일은 몇 초 넘게 걸린다).
+  setImportStatus(`⏳ '${file.name}' 파일을 읽고 있습니다... 큰 파일은 시간이 조금 걸립니다.`);
   try {
     const next = await localTask("readTable", file, $("encoding").value);
     S.table = next;
+    goodEncoding = $("encoding").value;
     $("sheet").replaceChildren();
     S.table.sheets.forEach((s, i) => {
       const o = node("option", s.name);
@@ -186,9 +196,21 @@ $("dataFile").onchange = async () => {
       );
     }
   } catch (e) {
-    S.table = null;
-    $("importButton").disabled = true;
-    announce(e);
+    if (S.project && S.table) {
+      // 결과 화면에서 인코딩만 바꿔 다시 읽다 실패했다. 이미 정리한 자료와 표는 그대로 두고 선택만 되돌린다.
+      const changed = $("encoding").value !== goodEncoding;
+      $("encoding").value = goodEncoding;
+      setImportStatus(
+        friendly(e, READ_FAIL) +
+          (changed ? " 인코딩 선택을 이전 값으로 되돌렸습니다." : "") +
+          // 사용자가 멈춘 경우의 안내에는 이미 ‘기존 자료는 그대로’라는 말이 들어 있다.
+          (e?.stopped ? "" : " 지금 화면의 자료는 그대로입니다."),
+      );
+    } else {
+      S.table = null;
+      $("importButton").disabled = true;
+      announce(e);
+    }
   } finally {
     setBusy(false);
   }
@@ -232,7 +254,7 @@ function hasUserWork() {
 // 못 찾은 정보와 쓰지 않은 열을 알려, 자료가 말없이 빠지지 않게 한다.
 function mappingNotes(map, sheetIndex) {
   const headers = S.table.sheets[sheetIndex].rows[0] || [];
-  const missing = ["title", "section", "author", "date", "attachment"]
+  const missing = ["title", "body", "section", "author", "date", "attachment"]
     .filter((f) => map[f] < 0)
     .map((f) => fields[f]);
   const unused = unusedColumns(headers, map);
@@ -268,8 +290,11 @@ async function executeLocalImport() {
     !window.confirm(
       "열 연결을 다시 적용하면 체크 해제, 수동 첨부 연결, 직접 고친 글이 처음 상태로 돌아갑니다. 계속할까요?",
     )
-  )
+  ) {
+    // ‘정리하고 있습니다’ 안내가 남아 있지 않게 한다. 아무것도 바꾸지 않았다.
+    setImportStatus("다시 적용하지 않았습니다. 지금 화면의 자료는 그대로입니다.");
     return;
+  }
   setBusy(true);
   try {
     const nextAssets = reapply
@@ -289,11 +314,33 @@ async function executeLocalImport() {
         "⚠️ 이 파일에서 게시물을 한 건도 찾지 못했습니다. 제목 줄만 있는 파일이거나, 엑셀이라면 자료가 다른 시트에 있을 수 있습니다. 아래 설정에서 시트를 바꿔 보세요.",
       );
     const savedName = $("exportName").value;
+    // 다시 적용할 때는 저장 이름처럼 표시 옵션(이름 가리기·순서·댓글 포함)도 그대로 둔다.
+    // installProject는 새 자료에 맞춰 이 값들을 기본으로 되돌리므로 미리 적어 두었다가 되살린다.
+    const kept = reapply
+      ? {
+          anonymize: $("anonymizeAuthors").checked,
+          comments: $("showComments").checked,
+          sort: $("sortOrder").value,
+        }
+      : null;
     installProject(next, nextAssets, false);
-    if (reapply) $("exportName").value = savedName;
+    let droppedComments = false;
+    if (kept) {
+      $("exportName").value = savedName;
+      $("anonymizeAuthors").checked = kept.anonymize;
+      $("sortOrder").value = kept.sort;
+      // 댓글 열이 없어졌으면 ‘댓글 포함’은 켤 수 없다. 꺼졌다는 것을 아래 안내에 적는다.
+      const hasComments = next.posts.some((p) => p.commentsPlain);
+      $("showComments").checked = kept.comments && hasComments;
+      droppedComments = kept.comments && !hasComments;
+      renderAgain();
+    }
     setImportStatus("");
     if (resumed) {
       resumeWork(S.table.work, resumed);
+      // 이어하기 파일과 함께 올린 첨부 ZIP의 이름을 EUC-KR로 읽었으면 여기서도 알린다.
+      const zipNote = zipNameNote(nextAssets);
+      if (zipNote) text("importNote", `${$("importNote").textContent} ${zipNote}`);
       if ($("mappingDialog").open) $("mappingDialog").close();
       return;
     }
@@ -301,6 +348,14 @@ async function executeLocalImport() {
     if (S.table.encodingAuto && S.table.encoding !== "utf-8")
       notes.unshift(
         `CSV 글자 인코딩을 ${encodingLabel(S.table.encoding)}(으)로 자동 판별해 읽었습니다. 글자가 깨져 보이면 ‘열 연결·인코딩 고치기’에서 인코딩을 직접 선택하세요.`,
+      );
+    const zipNote = zipNameNote(nextAssets);
+    if (zipNote) notes.unshift(zipNote);
+    if (kept)
+      notes.unshift(
+        droppedComments
+          ? "열 설정을 다시 적용했습니다. 이름 가리기와 순서는 그대로 두었고, 댓글 열이 없어져 ‘댓글 포함’은 껐습니다."
+          : "열 설정을 다시 적용했습니다. 이름 가리기·순서·댓글 포함 같은 표시 옵션은 그대로 두었습니다.",
       );
     text("importNote", notes.join(" "));
     // 안내가 ‘열 연결·인코딩 고치기’를 가리키므로 그 버튼이 든 옵션 메뉴를 펼쳐 둔다.
@@ -325,6 +380,14 @@ function encodingLabel(name) {
   );
 }
 
+// installProject 바로 뒤에 옵션을 되살리고 한 번 더 그릴 때 쓴다.
+// installProject가 방금 그린 상세의 첨부 미리 보기는 아직 불러오기 전이다. 다시 그리면 그 임시 주소가 풀리므로,
+// 풀린 주소를 불러오려다 오류가 나지 않게 그림에서 주소를 먼저 떼어 둔다(새로 그린 상세가 새 주소로 다시 보여 준다).
+function renderAgain() {
+  for (const img of $("detail").querySelectorAll("img")) img.removeAttribute("src");
+  render();
+}
+
 // 이어하기 파일을 연 뒤: 표시 옵션·순서·저장 이름을 되살리고 무엇이 돌아왔는지 알려 준다.
 function resumeWork(work, resumed) {
   S.workHints = resumed.hints;
@@ -338,7 +401,7 @@ function resumeWork(work, resumed) {
   if (work.exportName) $("exportName").value = work.exportName;
   applyBook(work.book);
   applyFolio(work.folio);
-  render();
+  renderAgain();
   const when = work.savedAt
     ? ` (${new Date(work.savedAt).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" })} 저장)`
     : "";
@@ -462,9 +525,8 @@ if (dropZone) {
     }
     if ($("dataFile").files.length) {
       await $("dataFile").onchange();
-      if (S.table && !$("importButton").disabled) {
-        await executeLocalImport();
-      }
+      // 파일 선택과 같은 규칙: 본문 열을 찾지 못했으면 가져오지 않고 열을 고르는 단계에 머문다.
+      if (readyToAutoImport()) await executeLocalImport();
     }
   });
 }

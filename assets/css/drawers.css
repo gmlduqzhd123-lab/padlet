@@ -365,9 +365,15 @@ body.has-project .rewrite-drawer {
   white-space: nowrap;
 }
 
+/* 이름은 글자 중간에서 끊지 않는다(‘남궁하/늘빛’). 띄어쓰기가 있는 긴 이름은 띄어쓰기에서 줄을 바꾼다.
+   세로로 든 휴대폰에서는 아래 480px 규칙이 이름 칸의 너비에 상한을 둔다. */
 .roster-table tbody th {
   font-weight: 700;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+.roster-table .roster-view {
+  white-space: nowrap;
 }
 
 .roster-table small {
@@ -393,6 +399,41 @@ body.has-project .rewrite-drawer {
   .roster-table th,
   .roster-table td {
     padding: 8px 6px;
+  }
+}
+
+/* 세로로 든 휴대폰(320~480px): 이름 칸이 필요한 만큼 넓어지면 ‘상태’ 칸이 여섯 줄로 눌리고 ‘글 보기’가 화면 밖으로 밀린다.
+   이름 칸은 한글 다섯 자까지만 한 줄로 두고(더 긴 이름은 띄어쓰기나 다섯 자쯤에서 줄바꿈), 칸 사이 여백을 줄여 자리를 번다. */
+@media (max-width: 480px) {
+  .roster-table th,
+  .roster-table td {
+    padding: 8px 4px;
+  }
+
+  .roster-table tbody th {
+    max-width: 5.2em;
+  }
+
+  .roster-table .roster-view {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  /* 번호가 학번(다섯·여섯 자리)이면 번호 칸이 넓어진다. 그만큼을 번호 칸의 여백과 글자 크기에서 덜어 낸다. */
+  .roster-table thead th:first-child,
+  .roster-table td:first-child {
+    padding-left: 0;
+    padding-right: 2px;
+    font-size: 13.5px;
+  }
+}
+
+/* 가장 좁은 휴대폰(320px)에서는 여섯 자리 학번까지 표가 감싼 상자 안에 들도록 칸 사이 여백을 한 번 더 줄인다. */
+@media (max-width: 340px) {
+  .roster-table th,
+  .roster-table td {
+    padding-left: 2px;
+    padding-right: 2px;
   }
 }
 
@@ -502,6 +543,10 @@ body.has-project .rewrite-drawer {
 }
 .folio-list small {
   color: var(--text-muted);
+}
+/* 목록은 넘치는 부분을 잘라 낸다(스크롤). 줄 끝 버튼의 포커스 테두리가 오른쪽에서 잘리지 않게 안쪽에 그린다. */
+.folio-list .link-btn:focus-visible {
+  outline-offset: -3px;
 }
 .folio-list .folio-more {
   color: var(--text-muted);
@@ -628,9 +673,13 @@ body.has-project .rewrite-drawer {
   cursor: pointer;
 }
 @media (max-width: 760px) {
+  /* 휴대폰: 화면 아래 가운데에 두면 글 제목과 체크 칸을 가린다. 오른쪽 아래 구석에 작게 두어 글 카드의 오른쪽 끝만 덮게 한다.
+     목록 위 조작부(검색·전체 선택/해제)가 그 자리에 있는 동안에는 ui-project.js가 버튼을 띄우지 않는다. */
   .tools-jump {
-    right: 50%;
-    transform: translateX(50%);
+    right: calc(10px + env(safe-area-inset-right, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 14px;
+    font-size: 14px;
   }
   .tools-heading p {
     flex-basis: 100%;
